@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import {
   createTRPCRouter,
@@ -5,7 +6,44 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { env } from "@/env";
+import { cardSkinToSave } from "@/shared/catalog-skin";
 import { calculateDamage } from "@/util/functions";
+
+async function resolveCardSkinId(
+  database: PrismaClient,
+  userId: string,
+  requestedId: string,
+  currentId: string | null,
+): Promise<string> {
+  const existingSkin = await database.skin.findFirst({
+    where: { id: requestedId },
+    include: {
+      users: {
+        where: { userId },
+        select: { userId: true },
+      },
+    },
+  });
+  const saved = cardSkinToSave({
+    requested: existingSkin
+      ? {
+          id: existingSkin.id,
+          name: existingSkin.name,
+          isOwned: existingSkin.users.length > 0,
+        }
+      : null,
+    currentId,
+  });
+  if (saved) return saved;
+
+  const defaultSkin = await database.skin.findFirst({
+    where: { name: { equals: "default", mode: "insensitive" } },
+  });
+  if (!defaultSkin) {
+    throw new Error("default skin missing");
+  }
+  return defaultSkin.id;
+}
 
 export const cardRouter = createTRPCRouter({
   getGame: publicProcedure.query(async ({ ctx }) => {
@@ -326,22 +364,7 @@ export const cardRouter = createTRPCRouter({
         filteredTags.filter((t) => !existingTags.some((tg) => tg.name.toLowerCase() === t)) ??
         []; // Modify this line
 
-      let skinToConnect;
-      const existingSkin = await ctx.db.skin.findFirst({
-        where: {
-          id: skin,
-        },
-      });
-      if (!existingSkin) {
-        const defaultSkin = await ctx.db.skin.findFirst({
-          where: {
-            name: { equals: "default", mode: "insensitive" },
-          },
-        });
-        skinToConnect = defaultSkin!.id;
-      } else {
-        skinToConnect = existingSkin.id;
-      }
+      const skinToConnect = await resolveCardSkinId(ctx.db, ctx.session.user.id, skin, null);
 
       return ctx.db.card.create({
         data: {
@@ -416,22 +439,12 @@ export const cardRouter = createTRPCRouter({
         (t) => !lowerCaseTags?.includes(t.name.toLocaleLowerCase()),
       );
 
-      let skinToConnect;
-      const existingSkin = await ctx.db.skin.findFirst({
-        where: {
-          id: skin,
-        },
-      });
-      if (!existingSkin) {
-        const defaultSkin = await ctx.db.skin.findFirst({
-          where: {
-            name: { equals: "default", mode: "insensitive" },
-          },
-        });
-        skinToConnect = defaultSkin!.id;
-      } else {
-        skinToConnect = existingSkin.id;
-      }
+      const skinToConnect = await resolveCardSkinId(
+        ctx.db,
+        ctx.session.user.id,
+        skin,
+        existingCard.skinId,
+      );
 
       return ctx.db.card.update({
         where: {

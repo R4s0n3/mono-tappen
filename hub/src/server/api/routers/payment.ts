@@ -126,43 +126,6 @@ export const paymentRouter = createTRPCRouter({
         userId: ctx.session.user.id,
       });
     }),
-  createBundleIntent: protectedProcedure
-    .input(z.object({ product: z.string().min(1) }))
-    .mutation(async ({ ctx, input }) => {
-      const email = requireEmail(ctx.session.user.email);
-      const existingProduct = await ctx.db.product.findFirst({
-        where: { id: input.product, type: "BUNDLE" },
-        include: { skins: true },
-      });
-      if (!existingProduct) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "product not found." });
-      }
-
-      const userSkins = await ctx.db.userSkin.findMany({
-        where: { userId: ctx.session.user.id },
-      });
-      const boughtSkins = existingProduct.skins.filter((skin) =>
-        userSkins.some((owned) => owned.skinId === skin.id),
-      );
-      const reducedPrice = boughtSkins.reduce((total, skin) => total + skin.price, 0);
-      const totalAmount = existingProduct.price - reducedPrice;
-      if (totalAmount <= 0) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "amount must be positive." });
-      }
-
-      const checkoutSession = await startCheckout({
-        userId: ctx.session.user.id,
-        email,
-        line: {
-          name: existingProduct.name,
-          description: existingProduct.description ?? existingProduct.name,
-          unitAmount: totalAmount,
-          productId: existingProduct.id,
-          type: "BUNDLE",
-        },
-      });
-      return { checkout_session: checkoutSession };
-    }),
   createSubIntent: protectedProcedure
     .input(z.object({ userId: z.string() }))
     .mutation(async ({ ctx, input }) => {
@@ -198,59 +161,6 @@ export const paymentRouter = createTRPCRouter({
           unitAmount: existingProduct.price,
           productId: existingProduct.id,
           type: "SUBSCRIPTION",
-        },
-      });
-      return { checkout_session: checkoutSession };
-    }),
-  createSkinIntent: protectedProcedure
-    .input(z.object({ userId: z.string(), skin: z.string().min(1) }))
-    .mutation(async ({ ctx, input }) => {
-      if (ctx.session.user.id !== input.userId) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "You cannot buy a skin for another account" });
-      }
-      const email = requireEmail(ctx.session.user.email);
-
-      const hasSkin = await ctx.db.userSkin.findFirst({
-        where: { userId: ctx.session.user.id, skinId: input.skin },
-      });
-      if (hasSkin) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Skin already purchased" });
-      }
-
-      const existingSkin = await ctx.db.skin.findUnique({ where: { id: input.skin } });
-      if (!existingSkin) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Skin not found." });
-      }
-      if (existingSkin.price <= 0) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "amount must be positive." });
-      }
-
-      let product = await ctx.db.product.findFirst({
-        where: {
-          type: "SKIN",
-          skins: { some: { id: existingSkin.id } },
-        },
-      });
-      if (!product) {
-        product = await ctx.db.product.create({
-          data: {
-            name: existingSkin.name,
-            price: existingSkin.price,
-            type: "SKIN",
-            skins: { connect: { id: existingSkin.id } },
-          },
-        });
-      }
-
-      const checkoutSession = await startCheckout({
-        userId: ctx.session.user.id,
-        email,
-        line: {
-          name: existingSkin.name,
-          description: product.description ?? product.name,
-          unitAmount: existingSkin.price,
-          productId: product.id,
-          type: "SKIN",
         },
       });
       return { checkout_session: checkoutSession };
