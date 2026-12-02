@@ -59,7 +59,7 @@ export function About(){
             </div></TappenCard></div>
             <div className="shadow-md z-10"><TappenCard skin="showcase" /></div>
             </div>
-            <Link className="p-8 pb-10 w-full flex gap-2 text-xl justify-end group-hover:text-tappen-sunset-400 transition duration-300 uppercase" href="https://hub.tappen.app/shop">learn more <ArrowUpRightIcon className="w-5" /></Link>
+            <Link className="p-8 pb-10 w-full flex gap-2 text-xl justify-end group-hover:text-tappen-sunset-400 transition duration-300 uppercase" href="https://hub.tappen.app/skins">learn more <ArrowUpRightIcon className="w-5" /></Link>
             </div>
     </div>
   
