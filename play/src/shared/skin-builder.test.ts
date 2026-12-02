@@ -151,6 +151,21 @@ describe("skin builder drafts", () => {
     }
   });
 
+  it("keeps the skin builder off the play website", () => {
+    const webHome = fs.readFileSync(path.join(repo, "play/src/app/page.tsx"), "utf8");
+    assert.equal(fs.existsSync(path.join(repo, "play/src/app/skins/page.tsx")), false);
+    assert.doesNotMatch(webHome, /\/skins/);
+    assert.match(webHome, /<span className="text-xs uppercase">join<\/span>/);
+    assert.match(
+      webHome,
+      /<Link href="https:\/\/hub\.tappen\.app" className="text-sm font-bold z-50">Tappen Hub<\/Link>/,
+    );
+    const nativeHome = fs.readFileSync(path.join(repo, "play/native/src/screens/home.tsx"), "utf8");
+    const nativeAccount = fs.readFileSync(path.join(repo, "play/native/src/screens/account.tsx"), "utf8");
+    assert.match(nativeHome, /to="\/skins"/);
+    assert.match(nativeAccount, /to="\/skins"/);
+  });
+
   it("does not put a shop link in the iOS builder screen", () => {
     const playUi = fs.readFileSync(path.join(repo, "play/src/app/_components/skin-builder/skin-builder.tsx"), "utf8");
     const nativeScreen = fs.readFileSync(path.join(repo, "play/native/src/screens/skins.tsx"), "utf8");
