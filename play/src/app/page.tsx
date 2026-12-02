@@ -1,8 +1,10 @@
+import { premiumSubscribeHref } from "@/client/premium-subscribe";
 import { getServerAuthSession } from "@/server/auth";
 import { entitlementCopy } from "@/server/home/entitlement";
 import { api } from "@/trpc/server";
 
 // import { AdjustmentsHorizontalIcon } from "@heroicons/react/24/solid";
+import { AccountPremiumNote } from "./_components/premium-teaser";
 import { ModePicker } from "./_components/mode-picker";
 import Image from "next/image";
 import Link from "next/link";
@@ -41,12 +43,17 @@ export default async function Home({ searchParams }: { searchParams: { mode: str
           </Link>
         </div>
         {entitlement ? (
-          <div className="flex flex-col items-center gap-1 text-center text-sm">
+          <div className="flex w-full max-w-sm flex-col items-center gap-2 text-center text-sm">
             <p>{entitlement.premium ? entitlementCopy.premiumOn : entitlementCopy.premiumOff}</p>
             <p>
               {entitlement.ownsPremiumSkin ? entitlementCopy.skinOn : entitlementCopy.skinOff}{" "}
               {entitlement.ownsPremiumSkin ? entitlementCopy.equip : ""}
             </p>
+            <AccountPremiumNote
+              premium={entitlement.premium}
+              ownsPremiumSkin={entitlement.ownsPremiumSkin}
+              actionHref={premiumSubscribeHref}
+            />
           </div>
         ) : null}
         <span className="text-xs uppercase">join</span>

@@ -4,5 +4,5 @@ import { useAccount } from "../account-session";
 
 export function SkinScreen() {
   const account = useAccount();
-  return <SkinBuilder signedIn={account.signedIn} />;
+  return <SkinBuilder signedIn={account.ready ? account.signedIn : undefined} />;
 }
