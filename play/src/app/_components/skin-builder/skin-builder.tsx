@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
+import { PremiumTeaser, usePremiumTeaserSession } from "@/app/_components/premium-teaser";
 import { CardBack } from "@/app/_components/tappen-card/card-back";
 import {
   CardSkinFrame,
@@ -11,6 +12,7 @@ import {
 import { getRuntime } from "@/client/runtime";
 import { api } from "@/trpc/react";
 import { ownSkinCatalog, ownSkinCopy, type OwnSkinConfig, type PlaySkin } from "@/shared/own-skin";
+import { iosPremiumPath, premiumTeaserMessage, premiumTeaserVisible, skinBuilderTeaserSpot } from "@/shared/premium-teaser";
 import {
   accountAccess,
   applyDraftChoice,
@@ -159,12 +161,12 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
   const surface = getRuntime().platform === "ios" ? "ios" : "play";
   const prompt = builderSurfacePrompt(surface);
   const entitlement = api.account.entitlement.useQuery(undefined, {
-    enabled: signedIn !== false,
+    enabled: signedIn === true,
     retry: false,
   });
   const access = accountAccess({
     signedInProp: signedIn,
-    pending: signedIn !== false && entitlement.isPending,
+    pending: signedIn === undefined || (signedIn === true && entitlement.isPending),
     success: entitlement.isSuccess,
     unauthorized: errorCode(entitlement.error) === "UNAUTHORIZED",
     premium: entitlement.data?.premium === true,
@@ -193,6 +195,8 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
   const [face, setFace] = useState<"front" | "back">("front");
   const [confirmDrop, setConfirmDrop] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [askedToSave, setAskedToSave] = useState(false);
+  const teasers = usePremiumTeaserSession();
   const hydrated = useRef(false);
   const touched = useRef(false);
   const editorSession = useRef(0);
@@ -320,6 +324,32 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
   }
 
   const slotCount = canEdit && list.isSuccess ? count : null;
+  const premiumForTeaser = access === "edit" ? true : access === "guest" || access === "readonly" ? false : null;
+  const teaserSpot = teasers.ready
+    ? skinBuilderTeaserSpot({
+        premium: premiumForTeaser,
+        dismissed: teasers.dismissed,
+        askedToSave,
+      })
+    : null;
+  const saveLocked = premiumForTeaser === false;
+  const teaserHref = surface === "ios" ? iosPremiumPath : prompt.premiumHref;
+
+  function onLockedSaveAttempt() {
+    if (!saveLocked) return;
+    if (premiumTeaserVisible({ premium: false, dismissed: teasers.dismissed, spot: "skin-preview" })) return;
+    setAskedToSave(true);
+  }
+
+  const teaser = teaserSpot ? (
+    <PremiumTeaser
+      key={teaserSpot}
+      spot={teaserSpot}
+      message={premiumTeaserMessage(teaserSpot)}
+      actionHref={teaserHref}
+      onDismiss={() => teasers.dismiss(teaserSpot)}
+    />
+  ) : null;
 
   return (
     <main className="flex min-h-dvh flex-col bg-gradient-to-b from-tappen-blue-500 to-tappen-blue-700 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] font-sans text-tappen-blue-100">
@@ -355,12 +385,17 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
             >
               {face === "back" ? skinBuilderCopy.flipFace : skinBuilderCopy.flipBack}
             </button>
+            {teaserSpot === "skin-preview" ? teaser : null}
           </div>
 
           <form
             className="flex flex-col gap-6"
             onSubmit={(event) => {
               event.preventDefault();
+              if (!canEdit) {
+                onLockedSaveAttempt();
+                return;
+              }
               void (async () => {
                 const id = await persist();
                 if (id) setNotice(skinBuilderCopy.savedNotice);
@@ -385,23 +420,15 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
               </div>
             ) : null}
             {access === "readonly" ? (
-              <div className="flex flex-col items-start gap-3 rounded-2xl bg-tappen-blue-800/80 p-4">
-                <p className="text-sm leading-6">{skinBuilderCopy.premium}</p>
-                <p className="text-sm leading-6 text-tappen-blue-200">
-                  {equipped.isLoading
-                    ? skinBuilderCopy.checking
-                    : equipped.data
-                      ? drifted
-                        ? skinBuilderCopy.lapsedDrift
-                        : skinBuilderCopy.lapsedSame
-                      : skinBuilderCopy.previewOnly}
-                </p>
-                {prompt.premiumHref && prompt.premiumAction ? (
-                  <PromptLink href={prompt.premiumHref} className={primaryButton}>
-                    {prompt.premiumAction}
-                  </PromptLink>
-                ) : null}
-              </div>
+              <p className="text-sm leading-6 text-tappen-blue-200">
+                {equipped.isLoading
+                  ? skinBuilderCopy.checking
+                  : equipped.data
+                    ? drifted
+                      ? skinBuilderCopy.lapsedDrift
+                      : skinBuilderCopy.lapsedSame
+                    : skinBuilderCopy.previewOnly}
+              </p>
             ) : null}
 
             {canEdit ? (
@@ -544,15 +571,24 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
               <p className="text-sm leading-6 text-tappen-blue-200">{ownSkinCopy.limit}</p>
             ) : null}
 
+            {teaserSpot === "locked-save" ? teaser : null}
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <button type="submit" className={primaryButton} disabled={!canEdit || busy || action === "blocked"}>
+              <button
+                type="submit"
+                className={`${primaryButton} ${saveLocked ? "opacity-40" : ""}`}
+                disabled={saveLocked ? false : !canEdit || busy || action === "blocked"}
+              >
                 {editingId ? skinBuilderCopy.update : skinBuilderCopy.save}
               </button>
               <button
                 type="button"
-                className={secondaryButton}
-                disabled={!canEdit || busy || (editingId === null && action === "blocked")}
+                className={`${secondaryButton} ${saveLocked ? "opacity-40" : ""}`}
+                disabled={saveLocked ? false : !canEdit || busy || (editingId === null && action === "blocked")}
                 onClick={() => {
+                  if (saveLocked) {
+                    onLockedSaveAttempt();
+                    return;
+                  }
                   void persist().then(async (id) => {
                     if (!id) return;
                     try {

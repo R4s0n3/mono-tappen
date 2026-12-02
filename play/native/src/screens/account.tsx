@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 
 import { api } from "../platform/api";
 import { useAccount } from "../account-session";
+import { AccountPremiumNote } from "@/app/_components/premium-teaser";
+
 import { SignInWithAppleButton } from "./apple-button";
 import { PremiumPanel } from "./premium";
 
@@ -66,9 +68,17 @@ export function AccountScreen() {
       ) : (
         <div className="flex w-full max-w-sm flex-col gap-4">
           <p className="font-sans text-base leading-6 text-tappen-blue-200">
-            Sign in with Apple is the only way to keep a night on this iPhone. Sign in to buy Tappen Premium on this iPhone.
+            Sign in with Apple is the only way to keep a night on this iPhone.
           </p>
           <SignInWithAppleButton disabled={account.busy || !account.ready} onClick={() => void account.signIn()} />
+          {account.ready ? (
+            <AccountPremiumNote
+              premium={false}
+              spot="account-guest"
+              disabled={account.busy}
+              onAction={() => account.signIn()}
+            />
+          ) : null}
         </div>
       )}
       {account.error ? <p className="max-w-sm font-sans text-sm text-tappen-sunset-300">{account.error}</p> : null}

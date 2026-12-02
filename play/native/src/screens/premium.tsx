@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+
+import { PremiumTeaser, usePremiumTeaserSession } from "@/app/_components/premium-teaser";
+import { accountOfferVisible, premiumTeaserCopy, premiumTeaserMessage } from "@/shared/premium-teaser";
 
 import { api } from "../platform/api";
 import { premiumAppAccountToken } from "../platform/auth";
@@ -11,6 +15,8 @@ import {
 } from "../platform/purchases";
 
 export function PremiumPanel() {
+  const [params] = useSearchParams();
+  const teasers = usePremiumTeaserSession();
   const entitlement = api.account.entitlement.useQuery();
   const me = api.account.me.useQuery();
   const utils = api.useUtils();
@@ -21,11 +27,13 @@ export function PremiumPanel() {
   const [priceAttempt, setPriceAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
   const onPhone = premiumPurchaseAvailable();
-  const premium = entitlement.data?.premium === true;
+  const premium = entitlement.isSuccess ? entitlement.data.premium : null;
+  const confirmedWithoutPremium = premium === false;
 
   useEffect(() => {
-    if (!onPhone || premium) return;
+    if (!onPhone || !confirmedWithoutPremium) return;
     let cancelled = false;
     void loadPremiumProduct()
       .then((product) => {
@@ -43,17 +51,7 @@ export function PremiumPanel() {
     return () => {
       cancelled = true;
     };
-  }, [onPhone, premium, priceAttempt]);
-
-  if (premium) {
-    return <p className="font-sans text-base text-tappen-blue-100">Tappen Premium is on this account.</p>;
-  }
-
-  if (!onPhone) {
-    return (
-      <p className="font-sans text-sm leading-6 text-tappen-blue-200">Premium purchase runs on the iPhone app.</p>
-    );
-  }
+  }, [onPhone, confirmedWithoutPremium, priceAttempt]);
 
   async function finishClaimed(transactionIds: string[]): Promise<void> {
     for (const transactionId of transactionIds) {
@@ -102,21 +100,40 @@ export function PremiumPanel() {
     }
   }
 
+  if (entitlement.isPending || !teasers.ready) return null;
+
+  if (entitlement.isSuccess && entitlement.data.premium) {
+    return <p className="font-sans text-base text-tappen-blue-100">Tappen Premium is on this account.</p>;
+  }
+
+  const showOffer = accountOfferVisible({
+    premium,
+    dismissed: teasers.dismissed,
+    asked: params.get("premium") === "open",
+    closed,
+  });
+  const actionLabel = price ? `Get Premium · ${price}` : "Get Premium";
+  if (!showOffer && !onPhone && !entitlement.isError) return null;
+
   return (
-    <div className="flex flex-col gap-3">
-      <p className="font-sans text-sm leading-6 text-tappen-blue-200">
-        Tappen Premium is a one-time unlock for this account.
-        {price ? ` ${price}.` : ""}
-      </p>
-      <button
-        type="button"
-        disabled={busy || !price}
-        onClick={() => void buy()}
-        className="inline-flex min-h-11 items-center justify-center rounded-full bg-tappen-sunset-500 px-6 font-sans text-base font-bold text-tappen-blue-900 disabled:opacity-60"
-      >
-        {price ? `Get Premium · ${price}` : "Get Premium"}
-      </button>
-      {!price && error ? (
+    <div className="flex w-full flex-col gap-3">
+      {showOffer ? (
+        <PremiumTeaser
+          spot="account"
+          message={premiumTeaserMessage("account", entitlement.isSuccess && entitlement.data.ownsPremiumSkin)}
+          actionLabel={actionLabel}
+          onAction={onPhone ? buy : undefined}
+          disabled={!onPhone || busy || !price}
+          onDismiss={() => {
+            teasers.dismiss("account");
+            setClosed(true);
+          }}
+        />
+      ) : null}
+      {showOffer && !onPhone ? (
+        <p className="font-sans text-sm leading-6 text-tappen-blue-200">Premium purchase runs on the iPhone app.</p>
+      ) : null}
+      {onPhone && showOffer && !price && error ? (
         <button
           type="button"
           disabled={busy}
@@ -126,14 +143,29 @@ export function PremiumPanel() {
           Try again
         </button>
       ) : null}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void restorePurchases()}
-        className="inline-flex min-h-11 items-center justify-center font-sans text-sm font-semibold text-tappen-blue-200"
-      >
-        Restore purchases
-      </button>
+      {entitlement.isError ? (
+        <div className="flex flex-col items-center gap-2">
+          <p className="font-sans text-sm leading-6 text-tappen-blue-200">{premiumTeaserCopy.statusUnknown}</p>
+          <button
+            type="button"
+            disabled={entitlement.isFetching}
+            onClick={() => void entitlement.refetch()}
+            className="inline-flex min-h-11 items-center justify-center font-sans text-sm font-semibold text-tappen-blue-200"
+          >
+            Try again
+          </button>
+        </div>
+      ) : null}
+      {onPhone ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void restorePurchases()}
+          className="inline-flex min-h-11 items-center justify-center font-sans text-sm font-semibold text-tappen-blue-200"
+        >
+          Restore purchases
+        </button>
+      ) : null}
       {error ? <p className="font-sans text-sm text-tappen-sunset-300">{error}</p> : null}
     </div>
   );
