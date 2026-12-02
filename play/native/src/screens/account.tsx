@@ -72,7 +72,12 @@ export function AccountScreen() {
           </p>
           <SignInWithAppleButton disabled={account.busy || !account.ready} onClick={() => void account.signIn()} />
           {account.ready ? (
-            <AccountPremiumNote premium={false} spot="account-guest" onAction={() => account.signIn()} />
+            <AccountPremiumNote
+              premium={false}
+              spot="account-guest"
+              disabled={account.busy}
+              onAction={() => account.signIn()}
+            />
           ) : null}
         </div>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { PremiumTeaser, usePremiumTeaserSession } from "@/app/_components/premium-teaser";
-import { accountOfferVisible, premiumTeaserMessage } from "@/shared/premium-teaser";
+import { accountOfferVisible, premiumTeaserCopy, premiumTeaserMessage } from "@/shared/premium-teaser";
 
 import { api } from "../platform/api";
 import { premiumAppAccountToken } from "../platform/auth";
@@ -100,9 +100,9 @@ export function PremiumPanel() {
     }
   }
 
-  if (entitlement.isPending || !entitlement.isSuccess || !teasers.ready) return null;
+  if (entitlement.isPending || !teasers.ready) return null;
 
-  if (premium) {
+  if (entitlement.isSuccess && entitlement.data.premium) {
     return <p className="font-sans text-base text-tappen-blue-100">Tappen Premium is on this account.</p>;
   }
 
@@ -113,14 +113,14 @@ export function PremiumPanel() {
     closed,
   });
   const actionLabel = price ? `Get Premium · ${price}` : "Get Premium";
-  if (!showOffer && !onPhone) return null;
+  if (!showOffer && !onPhone && !entitlement.isError) return null;
 
   return (
     <div className="flex w-full flex-col gap-3">
       {showOffer ? (
         <PremiumTeaser
           spot="account"
-          message={premiumTeaserMessage("account", entitlement.data.ownsPremiumSkin)}
+          message={premiumTeaserMessage("account", entitlement.isSuccess && entitlement.data.ownsPremiumSkin)}
           actionLabel={actionLabel}
           onAction={onPhone ? buy : undefined}
           disabled={!onPhone || busy || !price}
@@ -142,6 +142,19 @@ export function PremiumPanel() {
         >
           Try again
         </button>
+      ) : null}
+      {entitlement.isError ? (
+        <div className="flex flex-col items-center gap-2">
+          <p className="font-sans text-sm leading-6 text-tappen-blue-200">{premiumTeaserCopy.statusUnknown}</p>
+          <button
+            type="button"
+            disabled={entitlement.isFetching}
+            onClick={() => void entitlement.refetch()}
+            className="inline-flex min-h-11 items-center justify-center font-sans text-sm font-semibold text-tappen-blue-200"
+          >
+            Try again
+          </button>
+        </div>
       ) : null}
       {onPhone ? (
         <button

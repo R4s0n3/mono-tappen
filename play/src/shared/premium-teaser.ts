@@ -19,6 +19,7 @@ export const premiumTeaserCopy = {
   action: "Get Premium",
   dismiss: "Not now",
   unavailable: "Premium could not be opened just now.",
+  statusUnknown: "Could not check Premium just now.",
 } as const;
 
 /** In-app StoreKit screen. No shop or checkout URL. */
@@ -106,9 +107,27 @@ export function readDismissedTeasers(storage: Pick<TeaserStorage, "getItem">): P
   }
 }
 
-export function dismissPremiumTeaser(storage: TeaserStorage, spot: PremiumTeaserSpot): PremiumTeaserSpot[] {
-  const current = readDismissedTeasers(storage);
-  const next = current.includes(spot) ? current : [...current, spot];
+/**
+ * Opening session storage can throw before any read or write. Callers pass
+ * a fallback store so a blocked browser still keeps dismissals in memory.
+ */
+export function acquireTeaserStorage(open: () => TeaserStorage, fallback: TeaserStorage): TeaserStorage {
+  try {
+    return open();
+  } catch {
+    return fallback;
+  }
+}
+
+export function dismissPremiumTeaser(
+  storage: TeaserStorage,
+  spot: PremiumTeaserSpot,
+  remembered: readonly string[] = [],
+): PremiumTeaserSpot[] {
+  const next: PremiumTeaserSpot[] = [];
+  for (const item of [...remembered, ...readDismissedTeasers(storage), spot]) {
+    if (isSpot(item) && !next.includes(item)) next.push(item);
+  }
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {

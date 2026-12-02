@@ -17,8 +17,12 @@ describe("native premium teasers", () => {
     assert.match(panel, /purchasePremium/);
     assert.match(panel, /Get Premium/);
     assert.match(panel, /Restore purchases/);
+    assert.match(panel, /entitlement\.isError/);
+    assert.match(panel, /entitlement\.refetch/);
+    assert.doesNotMatch(panel, /!entitlement\.isSuccess/);
     assert.match(account, /PremiumPanel/);
     assert.match(account, /AccountPremiumNote/);
+    assert.match(account, /disabled=\{account\.busy\}/);
     assert.match(builder, /iosPremiumPath/);
     const sources = [panel, account, builder].join("\n");
     assert.doesNotMatch(sources, /hub\.tappen|shop\/subscribe|stripe|checkout/i);

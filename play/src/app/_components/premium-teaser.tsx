@@ -1,16 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import {
+  acquireTeaserStorage,
   dismissPremiumTeaser,
   premiumTeaserCopy,
   premiumTeaserMessage,
   premiumTeaserVisible,
   readDismissedTeasers,
   type PremiumTeaserSpot,
+  type TeaserStorage,
 } from "@/shared/premium-teaser";
+
+function memoryTeaserStorage(): TeaserStorage {
+  let raw: string | null = null;
+  return {
+    getItem() {
+      return raw;
+    },
+    setItem(_key, value) {
+      raw = value;
+    },
+  };
+}
+
+/** Used only when the browser refuses to open session storage. */
+const blockedSessionStorage = memoryTeaserStorage();
+
+function teaserStorage(): TeaserStorage {
+  return acquireTeaserStorage(() => window.sessionStorage, blockedSessionStorage);
+}
 
 const actionClass =
   "inline-flex min-h-11 items-center justify-center rounded-full bg-tappen-sunset-500 px-4 text-sm font-bold text-tappen-blue-900 transition hover:bg-tappen-sunset-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tappen-sunset-200 disabled:cursor-not-allowed disabled:opacity-40";
@@ -18,14 +39,19 @@ const dismissClass =
   "inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold text-tappen-blue-200";
 
 export function usePremiumTeaserSession() {
-  const [dismissed, setDismissed] = useState<readonly string[] | null>(null);
+  const [dismissed, setDismissed] = useState<readonly PremiumTeaserSpot[] | null>(null);
+  const dismissedRef = useRef<readonly PremiumTeaserSpot[]>([]);
 
   useEffect(() => {
-    setDismissed(readDismissedTeasers(window.sessionStorage));
+    const initial = readDismissedTeasers(teaserStorage());
+    dismissedRef.current = initial;
+    setDismissed(initial);
   }, []);
 
   const dismiss = useCallback((spot: PremiumTeaserSpot) => {
-    setDismissed(dismissPremiumTeaser(window.sessionStorage, spot));
+    const next = dismissPremiumTeaser(teaserStorage(), spot, dismissedRef.current);
+    dismissedRef.current = next;
+    setDismissed(next);
   }, []);
 
   return {
@@ -122,12 +148,14 @@ export function AccountPremiumNote({
   ownsPremiumSkin = false,
   actionHref,
   onAction,
+  disabled = false,
   spot = "account",
 }: {
   premium: boolean | null;
   ownsPremiumSkin?: boolean;
   actionHref?: string | null;
   onAction?: () => void | Promise<void>;
+  disabled?: boolean;
   spot?: PremiumTeaserSpot;
 }) {
   const teasers = usePremiumTeaserSession();
@@ -139,6 +167,7 @@ export function AccountPremiumNote({
       message={premiumTeaserMessage(spot, ownsPremiumSkin)}
       actionHref={onAction ? null : actionHref}
       onAction={onAction}
+      disabled={disabled}
       onDismiss={() => teasers.dismiss(spot)}
     />
   );

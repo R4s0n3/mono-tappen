@@ -9,6 +9,7 @@ import { premiumSubscribeHref } from "../client/premium-subscribe";
 import { hasForbiddenDash, builderSurfacePrompt } from "./skin-builder.js";
 import {
   accountOfferVisible,
+  acquireTeaserStorage,
   dismissPremiumTeaser,
   iosPremiumPath,
   premiumTeaserCopy,
@@ -89,6 +90,28 @@ describe("premium teasers", () => {
       },
     };
     assert.deepEqual(dismissPremiumTeaser(refused, "account"), ["account"]);
+    assert.deepEqual(dismissPremiumTeaser(refused, "locked-save", ["skin-preview"]), [
+      "skin-preview",
+      "locked-save",
+    ]);
+    const recovered = memoryStorage();
+    assert.deepEqual(dismissPremiumTeaser(recovered, "locked-save", ["skin-preview"]), [
+      "skin-preview",
+      "locked-save",
+    ]);
+    assert.deepEqual(readDismissedTeasers(recovered), ["skin-preview", "locked-save"]);
+    const blocked = memoryStorage();
+    const storage = acquireTeaserStorage(() => {
+      throw new Error("SecurityError");
+    }, blocked);
+    assert.equal(storage, blocked);
+    assert.deepEqual(dismissPremiumTeaser(storage, "account"), ["account"]);
+    assert.deepEqual(readDismissedTeasers(blocked), ["account"]);
+    const open = memoryStorage();
+    assert.equal(
+      acquireTeaserStorage(() => open, blocked),
+      open,
+    );
   });
 
   it("shows the skin preview first and the locked save only after that note is gone", () => {
@@ -161,6 +184,13 @@ describe("premium teasers", () => {
     assert.match(panel, /accountOfferVisible/);
     assert.match(panel, /purchasePremium/);
     assert.match(panel, /Get Premium/);
+    assert.match(panel, /entitlement\.isError/);
+    assert.match(panel, /entitlement\.refetch/);
+    assert.match(panel, /Restore purchases/);
+    assert.doesNotMatch(panel, /!entitlement\.isSuccess/);
+    assert.match(account, /disabled=\{account\.busy\}/);
+    assert.match(teaser, /acquireTeaserStorage\(\(\) => window\.sessionStorage/);
+    assert.doesNotMatch(teaser, /(?:readDismissedTeasers|dismissPremiumTeaser)\(window/);
     assert.doesNotMatch([panel, account, teaser].join("\n"), /hub\.tappen|shop\/subscribe|stripe/i);
   });
 });
