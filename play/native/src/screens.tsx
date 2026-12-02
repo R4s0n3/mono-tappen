@@ -30,8 +30,8 @@ export const screens: NativeScreen[] = [
 /**
  * Hub features are not built yet. Add a `screens` entry (area: "hub") and
  * call the client from platform/api.ts. Suggested slots:
- * - /decks and /decks/new — deck list and create. Premium is the extra-deck gate.
- * - /profile — entitlement and display name. Account deletion is /account.
+ * - /decks and /decks/new: deck list and create. Premium is the extra-deck gate.
+ * - /profile: entitlement and display name. Account deletion is /account.
  */
 export const futureHubScreens: Array<{ path: string; notes: string }> = [
   { path: "/decks", notes: "deck.list and deck.create" },
