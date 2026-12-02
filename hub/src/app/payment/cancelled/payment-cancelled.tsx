@@ -25,7 +25,10 @@ export default function PaymentCancelled({ paymentId }: { paymentId?: string }) 
         <XMarkIcon className="size-8 text-tappen-purple-400" />
       )}
       <p>{completed ? "Payment completed." : "Payment cancelled."}</p>
-      <Link href="/shop">Back to Shop</Link>
+      <div className="flex gap-6">
+        <Link href="/skins">Paint your own</Link>
+        <Link href="/shop/subscribe">Premium</Link>
+      </div>
     </div>
   );
 }

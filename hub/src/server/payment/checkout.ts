@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { env } from "@/env";
 import { db } from "@/server/db";
 import { fulfillPaidCheckoutSession } from "@/server/payment/fulfillment";
-import type { PurchaseType } from "@/server/payment/payment-state";
+import { canStartCheckout, type PurchaseType } from "@/server/payment/payment-state";
 import { stripe } from "@/server/payment/stripe";
 
 type CheckoutLine = {
@@ -97,6 +97,13 @@ export async function startCheckout(args: {
   email: string;
   line: CheckoutLine;
 }): Promise<string> {
+  if (!canStartCheckout(args.line.type)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "That product is not for sale.",
+    });
+  }
+
   const reused = await reusableCheckoutUrl(args.userId, args.line);
   if (reused) return reused;
 

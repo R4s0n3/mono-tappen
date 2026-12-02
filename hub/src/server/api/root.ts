@@ -6,7 +6,6 @@ import { userRouter } from "./routers/user";
 import { ownSkinRouter } from "./routers/own-skin";
 import { skinRouter } from "./routers/skin";
 import { paymentRouter } from "./routers/payment";
-import { productRouter } from "./routers/product";
 /**
  * This is the primary router for your server.
  *
@@ -20,7 +19,6 @@ export const appRouter = createTRPCRouter({
   skin: skinRouter,
   user: userRouter,
   tag: tagRouter,
-  product: productRouter
 });
 
 // export type definition of API

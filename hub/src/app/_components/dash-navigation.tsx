@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import 'keen-slider/keen-slider.min.css'
 import Image from 'next/image'
 import Link from 'next/link'
-import { PlayIcon, ArrowRightEndOnRectangleIcon, ArrowRightStartOnRectangleIcon, ShoppingBagIcon, ListBulletIcon } from '@heroicons/react/24/solid'
+import { PlayIcon, ArrowRightEndOnRectangleIcon, ArrowRightStartOnRectangleIcon, SwatchIcon, ListBulletIcon } from '@heroicons/react/24/solid'
 
 
 const buttons = ['cards', 'decks', 'profile']
@@ -27,7 +27,7 @@ export function DashNavigation(props:DashNavigationProps){
     <div className='flex justify-between flex-1 w-full'>
     <div className='flex gap-6'>
     <Link href="https://play.tappen.app" className=''><PlayIcon className='size-8' /></Link>
-    <Link prefetch   className={`text-tappen-blue-100`} href={"/shop"}><ShoppingBagIcon className='size-8' /></Link>
+    <Link prefetch className="text-tappen-blue-100" href="/skins" aria-label="Skin builder"><SwatchIcon className="size-8" /></Link>
     </div>
         <Image className='size-8 self-center' src="/logo.svg" alt="logo" height={20} width={20} />
         <div className='flex gap-6'>

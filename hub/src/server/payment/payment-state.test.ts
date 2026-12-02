@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  canStartCheckout,
   checkoutAmountMatches,
   classifyRefund,
   skinsGrantedByPurchase,
@@ -79,6 +80,14 @@ describe("classifyRefund", () => {
       classifyRefund({ amount: 199, amount_refunded: 0, refunded: false }),
       "none",
     );
+  });
+});
+
+describe("canStartCheckout", () => {
+  it("opens Checkout for Premium and refuses skin and bundle sales", () => {
+    assert.equal(canStartCheckout("SUBSCRIPTION"), true);
+    assert.equal(canStartCheckout("SKIN"), false);
+    assert.equal(canStartCheckout("BUNDLE"), false);
   });
 });
 

@@ -113,8 +113,8 @@ export default function Footer() {
             )}
             <Link
               className="text-start underline underline-offset-4 transition duration-300 hover:text-tappen-blue-400"
-              key={"shop"}
-              href={`https://hub.tappen.app/shop`}
+              key="skins"
+              href="https://hub.tappen.app/skins"
             >
               Skins
             </Link>

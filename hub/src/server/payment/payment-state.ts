@@ -10,7 +10,9 @@ type RefundLike = {
 };
 
 /**
- * Premium, skins, and bundles are one-time Checkout payments (`mode: "payment"`).
+ * Premium is a one-time Checkout payment (`mode: "payment"`).
+ * New skin and bundle checkouts are not started. A past session still uses
+ * these rules when a webhook fulfills it or records a refund.
  * A full refund is the only refund that removes access. Partial refunds stay
  * COMPLETED so a goodwill adjustment does not delete a skin the customer still paid for.
  * Pending refunds wait until Stripe reports them as succeeded.
@@ -45,6 +47,11 @@ export function classifyRefund(charge: {
 
 export function isPurchaseType(value: string | null | undefined): value is PurchaseType {
   return value === "SKIN" || value === "BUNDLE" || value === "SUBSCRIPTION";
+}
+
+/** Premium is the only catalog product that can open a new Checkout Session. */
+export function canStartCheckout(type: PurchaseType): boolean {
+  return type === "SUBSCRIPTION";
 }
 
 /**
