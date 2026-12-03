@@ -124,6 +124,11 @@ body {
     clip-path: inset(0 round 0.25rem);
 }
 
+.skin-color-slider {
+    height: 2.75rem;
+    touch-action: pan-x;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .card-flip,
     .card-flip-face,

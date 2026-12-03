@@ -10,6 +10,7 @@ import { OWN_SKIN_PALETTES, ownSkinCatalog, renderOwnSkin } from "./own-skin.js"
 import {
   accountAccess,
   applyDraftChoice,
+  applyDraftColor,
   builderSurfacePrompt,
   canCreateOwnSkin,
   canMutateSkins,
@@ -17,8 +18,10 @@ import {
   choiceLabel,
   classicPreviewDraft,
   defaultOwnSkinDraft,
+  draftFromConfig,
   draftFromPlaySkin,
   draftMatchesPlaySkin,
+  expandSkinHex,
   hasForbiddenDash,
   previewOwnSkin,
   readSkinName,
@@ -26,6 +29,7 @@ import {
   skinBuilderLabels,
   skinBuilderText,
   skinSlotLabel,
+  suggestDraftName,
   suggestSkinName,
 } from "./skin-builder.js";
 
@@ -45,39 +49,69 @@ describe("skin builder drafts", () => {
     const first = previewOwnSkin(draft);
     assert.equal(first.ok, true);
     if (!first.ok) return;
-    assert.equal(first.playSkin.background.colors.primary, OWN_SKIN_PALETTES.sunset?.primary);
-    assert.equal(first.playSkin.pattern, "dots");
+    assert.equal(first.playSkin.background.colors.primary, "#ff9912");
+    assert.equal(first.playSkin.pattern, "speck");
     assert.equal(first.playSkin.font.type, "bang");
     assert.equal(first.playSkin.border.rarity, "rare");
 
-    const next = previewOwnSkin(applyDraftChoice(applyDraftChoice(draft, "palette", "night"), "pattern", "waves"));
+    const next = previewOwnSkin(applyDraftChoice(applyDraftColor(draft, "#112233"), "pattern", "wash"));
     assert.equal(next.ok, true);
     if (!next.ok) return;
-    assert.equal(next.playSkin.background.colors.primary, OWN_SKIN_PALETTES.night?.primary);
-    assert.equal(next.playSkin.pattern, "waves");
-    assert.equal(applyDraftChoice(draft, "palette", "nope").palette, draft.palette);
+    assert.equal(next.playSkin.background.colors.primary, "#112233");
+    assert.equal(next.playSkin.pattern, "wash");
+    assert.equal(next.playSkin.background.type, "solid");
+    assert.equal(next.playSkin.background.colors.secondary, "#112233");
+    const ignored = applyDraftColor(draft, "nope");
+    assert.equal(ignored.version, 2);
+    if (ignored.version === 2 && draft.version === 2) assert.equal(ignored.color, draft.color);
+    assert.equal(applyDraftChoice(draft, "pattern", "waves").pattern, draft.pattern);
     assert.equal(applyDraftChoice(draft, "frame", "gold").frame, "classic");
+    assert.equal(expandSkinHex("f91"), "#ff9911");
+    assert.equal(expandSkinHex("#FF9912"), "#ff9912");
+    assert.equal(suggestDraftName(draft, []), "Orange");
   });
 
   it("keeps the card back to skin color, the mark, and gloss", () => {
-    const legendary = previewOwnSkin({ ...defaultOwnSkinDraft(), tier: "legendary", pattern: "grid" });
+    const legendary = previewOwnSkin({ ...defaultOwnSkinDraft(), tier: "legendary", pattern: "grain" });
     assert.equal(legendary.ok, true);
     if (!legendary.ok) return;
     const input = cardBackInputForOwnSkin(legendary.playSkin);
     assert.ok(input);
     assert.equal(input?.highlight, null);
     assert.equal(Object.hasOwn(input ?? {}, "pattern"), false);
-    assert.equal(JSON.stringify(input).includes("grid"), false);
+    assert.equal(JSON.stringify(input).includes("grain"), false);
     const tone = cardBackTone(input);
-    assert.equal(tone.fill, OWN_SKIN_PALETTES.sunset?.primary);
+    assert.equal(tone.fill, "#ff9912");
     assert.ok(tone.gloss > 0.75);
     assert.equal(tone.glossTint, "#ffffff");
 
     const roundTrip = draftFromPlaySkin(legendary.playSkin);
     assert.equal(roundTrip?.tier, "legendary");
-    assert.equal(roundTrip?.pattern, "grid");
+    assert.equal(roundTrip?.pattern, "grain");
     assert.equal(draftMatchesPlaySkin(roundTrip ?? defaultOwnSkinDraft(), legendary.playSkin), true);
     assert.equal(draftFromPlaySkin(renderOwnSkin(classicPreviewDraft()))?.pattern, "plain");
+  });
+
+  it("opens a saved palette skin as that color with a quiet pattern", () => {
+    const legacy = previewOwnSkin({
+      version: 1,
+      palette: "night",
+      gradient: "radial",
+      pattern: "stripes",
+      frame: "classic",
+      tier: "epic",
+      font: "serif",
+      fontColor: "light",
+    });
+    assert.equal(legacy.ok, true);
+    if (!legacy.ok) return;
+    assert.equal(legacy.playSkin.background.colors.primary, OWN_SKIN_PALETTES.night?.primary);
+    assert.equal(legacy.playSkin.pattern, "stripes");
+    const opened = draftFromConfig(legacy.config);
+    assert.equal(opened.version, 2);
+    if (opened.version !== 2) return;
+    assert.equal(opened.color, OWN_SKIN_PALETTES.night?.primary);
+    assert.equal(opened.pattern, "lines");
   });
 
   it("names looks, counts the 12 slots, and gates saving", () => {
@@ -160,6 +194,9 @@ describe("skin builder drafts", () => {
       assert.equal(source.includes("\u2013"), false);
       assert.equal(source.includes(" - "), false);
     }
+    assert.match(playUi, /type="color"/);
+    assert.match(playUi, /type="range"/);
+    assert.doesNotMatch(playUi, /ownSkinCatalog\.palettes/);
     assert.match(playUi, /getRuntime\(\)\.platform === "ios"/);
     assert.match(playUi, /builderSurfacePrompt\(surface\)/);
     assert.doesNotMatch(playUi, /stripe|checkout|hub\.tappen|shop\/subscribe/i);

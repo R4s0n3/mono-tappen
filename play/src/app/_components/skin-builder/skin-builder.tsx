@@ -16,22 +16,26 @@ import { iosPremiumPath, premiumTeaserMessage, premiumTeaserVisible, skinBuilder
 import {
   accountAccess,
   applyDraftChoice,
+  applyDraftColor,
   builderSurfacePrompt,
   canCreateOwnSkin,
   canMutateSkins,
   cardBackInputForOwnSkin,
+  channelsToHex,
   choiceLabel,
   defaultOwnSkinDraft,
+  draftColor,
   draftFromConfig,
   draftFromPlaySkin,
   draftMatchesPlaySkin,
-  palettePrimary,
+  expandSkinHex,
+  hexChannels,
   previewOwnSkin,
   readSkinName,
   saveAction,
   skinBuilderCopy,
   skinSlotLabel,
-  suggestSkinName,
+  suggestDraftName,
 } from "@/shared/skin-builder";
 
 const chipBase =
@@ -119,6 +123,84 @@ function LiveCard({ playSkin, face }: { playSkin: PlaySkin; face: "front" | "bac
   );
 }
 
+function ColorField({ color, onColor }: { color: string; onColor: (hex: string) => void }) {
+  const channels = hexChannels(color);
+  const [hexText, setHexText] = useState(color.toUpperCase());
+
+  useEffect(() => {
+    setHexText(color.toUpperCase());
+  }, [color]);
+
+  function commit(raw: string) {
+    const next = expandSkinHex(raw);
+    if (next) onColor(next);
+  }
+
+  const sliders = [
+    { key: "r" as const, label: skinBuilderCopy.red },
+    { key: "g" as const, label: skinBuilderCopy.green },
+    { key: "b" as const, label: skinBuilderCopy.blue },
+  ];
+
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className={legendClass}>{skinBuilderCopy.color}</legend>
+      <div className="flex items-center gap-3">
+        <label className="relative size-14 shrink-0 cursor-pointer overflow-hidden rounded-full ring-2 ring-tappen-blue-50/70 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-tappen-sunset-400">
+          <span className="sr-only">{skinBuilderCopy.color}</span>
+          <input
+            type="color"
+            value={color}
+            aria-label={skinBuilderCopy.color}
+            onChange={(event) => onColor(event.target.value)}
+            className="absolute -inset-2 size-[calc(100%+1rem)] cursor-pointer border-0 bg-transparent p-0"
+          />
+        </label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={legendClass}>{skinBuilderCopy.hex}</span>
+          <input
+            value={hexText}
+            inputMode="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={7}
+            aria-label={skinBuilderCopy.hex}
+            onChange={(event) => {
+              setHexText(event.target.value);
+              commit(event.target.value);
+            }}
+            onBlur={() => setHexText(color.toUpperCase())}
+            className="min-h-11 w-full rounded-2xl bg-tappen-blue-800 px-4 font-mono text-base uppercase text-tappen-blue-50 outline-none ring-1 ring-inset ring-tappen-blue-300/40 focus:ring-tappen-sunset-400"
+          />
+        </label>
+      </div>
+      {sliders.map((slider) => (
+        <label key={slider.key} className="flex flex-col gap-1">
+          <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-tappen-blue-200">
+            <span>{slider.label}</span>
+            <span className="font-mono tabular-nums">{channels[slider.key]}</span>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={255}
+            step={1}
+            value={channels[slider.key]}
+            aria-label={slider.label}
+            onChange={(event) => {
+              const next = { ...channels, [slider.key]: Number(event.target.value) };
+              onColor(channelsToHex(next.r, next.g, next.b));
+            }}
+            className="skin-color-slider h-11 w-full cursor-pointer"
+            style={{ accentColor: color }}
+          />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function ChoiceRow({
   label,
   note,
@@ -190,7 +272,7 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
   const unequipSkin = api.ownSkin.unequip.useMutation({ onSuccess: refresh });
 
   const [draft, setDraft] = useState<OwnSkinConfig>(defaultOwnSkinDraft);
-  const [name, setName] = useState(() => suggestSkinName(defaultOwnSkinDraft().palette, []));
+  const [name, setName] = useState(() => suggestDraftName(defaultOwnSkinDraft(), []));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [face, setFace] = useState<"front" | "back">("front");
   const [confirmDrop, setConfirmDrop] = useState(false);
@@ -257,6 +339,12 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
     setDraft((current) => applyDraftChoice(current, key, value));
   }
 
+  function paintColor(hex: string) {
+    markEditing();
+    setNotice(null);
+    setDraft((current) => applyDraftColor(current, hex));
+  }
+
   async function persist(): Promise<string | null> {
     if (!canEdit || busy) return null;
     const named = readSkinName(name);
@@ -303,7 +391,7 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
     const next = defaultOwnSkinDraft();
     setDraft(next);
     const taken = (list.data?.skins ?? []).map((skin) => skin.name);
-    setName(suggestSkinName(next.palette, taken));
+    setName(suggestDraftName(next, taken));
     setNotice(canEdit && !canCreateOwnSkin(count) ? ownSkinCopy.limit : null);
   }
 
@@ -505,33 +593,7 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
               />
             </label>
 
-            <fieldset className="flex flex-col gap-2">
-              <legend className={legendClass}>{skinBuilderCopy.palette}</legend>
-              <div className="grid grid-cols-4 justify-items-center gap-3 sm:grid-cols-8">
-                {ownSkinCatalog.palettes.map((palette) => {
-                  const selected = draft.palette === palette;
-                  return (
-                    <button
-                      key={palette}
-                      type="button"
-                      aria-pressed={selected}
-                      aria-label={choiceLabel("palettes", palette)}
-                      onClick={() => choose("palette", palette)}
-                      className={`inline-flex size-11 items-center justify-center rounded-full ring-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tappen-sunset-400 ${selected ? "ring-tappen-sunset-400 ring-offset-2 ring-offset-tappen-blue-700" : "ring-tappen-blue-50/70"}`}
-                      style={{ backgroundColor: palettePrimary(palette) }}
-                    />
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <ChoiceRow
-              label={skinBuilderCopy.gradient}
-              group="gradients"
-              value={draft.gradient}
-              options={ownSkinCatalog.gradients}
-              onPick={(value) => choose("gradient", value)}
-            />
+            <ColorField color={draftColor(draft)} onColor={paintColor} />
             <ChoiceRow
               label={skinBuilderCopy.pattern}
               group="patterns"
@@ -556,6 +618,7 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
             />
             <ChoiceRow
               label={skinBuilderCopy.ink}
+              note={skinBuilderCopy.inkNote}
               group="fontColors"
               value={draft.fontColor}
               options={ownSkinCatalog.fontColors}
@@ -622,7 +685,7 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
                             const taken = (list.data?.skins ?? [])
                               .filter((skin) => skin.id !== id)
                               .map((skin) => skin.name);
-                            setName(suggestSkinName(next.palette, taken));
+                            setName(suggestDraftName(next, taken));
                             setNotice(skinBuilderCopy.droppedNotice);
                           },
                           (error: unknown) => setNotice(errorMessage(error)),
@@ -655,6 +718,6 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
 
 function swatchFor(config: unknown) {
   const painted = previewOwnSkin(config);
-  if (!painted.ok) return palettePrimary("mist");
-  return palettePrimary(painted.config.palette);
+  if (!painted.ok) return "#eaeaef";
+  return painted.playSkin.background.colors.primary;
 }

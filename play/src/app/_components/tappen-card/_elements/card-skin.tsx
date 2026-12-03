@@ -36,6 +36,7 @@ type CardSkinProps = {
 export type SkinPatternOverlay = {
   backgroundImage: string;
   backgroundSize: string;
+  backgroundPosition?: string;
   opacity: number;
 };
 
@@ -86,6 +87,7 @@ function readOverlay(
   return {
     backgroundImage: value.backgroundImage,
     backgroundSize: value.backgroundSize,
+    backgroundPosition: value.backgroundPosition,
     opacity: value.opacity,
   };
 }

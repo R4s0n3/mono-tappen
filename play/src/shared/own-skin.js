@@ -13,11 +13,14 @@
  * Rendering an already equipped skin does not, so a look that is already
  * on the account keeps showing on cards.
  *
- * Config v1 is an allowlist: palette, gradient, pattern, frame, tier, font.
- * Callers never supply CSS or URLs. Colors come from the palette table.
+ * Config v1 is the original palette allowlist. Saved v1 looks still render.
+ * Config v2 is one hex color plus a quiet pattern. The painter derives the
+ * second tone and the pattern tone from that color. Callers never supply
+ * CSS or URLs.
  */
 
 export const OWN_SKIN_VERSION = 1;
+export const OWN_SKIN_FREE_VERSION = 2;
 export const OWN_SKIN_LIMIT = 12;
 export const OWN_SKIN_NAME_MAX = 24;
 
@@ -34,7 +37,11 @@ export const OWN_SKIN_PALETTES = {
 };
 
 export const OWN_SKIN_GRADIENTS = ["linear", "radial"];
+export const OWN_SKIN_FREE_GRADIENTS = ["solid", "linear", "radial"];
+/** Loud patterns from the first builder. Still painted for saved v1 skins. */
 export const OWN_SKIN_PATTERNS = ["plain", "dots", "stripes", "waves", "grid"];
+/** Quiet patterns the builder offers now. Tone on tone, front of the card only. */
+export const OWN_SKIN_QUIET_PATTERNS = ["none", "speck", "lines", "grain", "wash"];
 /** The card painter only has the classic frame mask. Tier changes its treatment. */
 export const OWN_SKIN_FRAMES = ["classic"];
 export const OWN_SKIN_TIERS = ["common", "rare", "epic", "legendary"];
@@ -42,6 +49,10 @@ export const OWN_SKIN_FONTS = ["serif", "sans", "cursive", "bang"];
 export const OWN_SKIN_FONT_COLORS = ["dark", "mid", "light"];
 
 const CONFIG_KEYS = ["version", "palette", "gradient", "pattern", "frame", "tier", "font", "fontColor"];
+const FREE_KEYS = ["version", "color", "gradient", "pattern", "frame", "tier", "font", "fontColor"];
+const HEX6 = /^#[0-9a-f]{6}$/;
+const INK_HEX = { dark: "#0d0e17", mid: "#1d1f2f", light: "#eaeaef" };
+const TEXT_CONTRAST = 4.5;
 const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,23}$/u;
 const UNSAFE_TEXT = /url\s*\(|:\/\/|[;<>{}\\]/i;
 
@@ -49,17 +60,17 @@ export const ownSkinCopy = {
   premium: "Tappen Premium lets you save your own card skins.",
   limit: "You can save up to 12 of your own skins.",
   missing: "That skin is not on this account.",
-  invalid: "Choose a palette, gradient, pattern, frame, and font from the list.",
+  invalid: "Pick a hex color, pattern, frame, and font.",
   name: "Give your skin a short name with letters and numbers.",
   save: "Add a name or a look before you save.",
 };
 
 export const ownSkinCatalog = {
-  version: OWN_SKIN_VERSION,
+  version: OWN_SKIN_FREE_VERSION,
   limit: OWN_SKIN_LIMIT,
   palettes: Object.keys(OWN_SKIN_PALETTES),
   gradients: OWN_SKIN_GRADIENTS,
-  patterns: OWN_SKIN_PATTERNS,
+  patterns: OWN_SKIN_QUIET_PATTERNS,
   frames: OWN_SKIN_FRAMES,
   tiers: OWN_SKIN_TIERS,
   fonts: OWN_SKIN_FONTS,
@@ -71,7 +82,7 @@ export const ownSkinCatalog = {
  */
 
 /**
- * @typedef {Object} OwnSkinConfig
+ * @typedef {Object} LegacyOwnSkinConfig
  * @property {1} version
  * @property {string} palette
  * @property {string} gradient
@@ -83,7 +94,23 @@ export const ownSkinCatalog = {
  */
 
 /**
- * Safe look the card painter can apply. Colors are palette hex only.
+ * @typedef {Object} FreeOwnSkinConfig
+ * @property {2} version
+ * @property {string} color
+ * @property {string} gradient
+ * @property {string} pattern
+ * @property {string} frame
+ * @property {string} tier
+ * @property {string} font
+ * @property {string} fontColor
+ */
+
+/**
+ * @typedef {LegacyOwnSkinConfig | FreeOwnSkinConfig} OwnSkinConfig
+ */
+
+/**
+ * Safe look the card painter can apply. Colors are hex only.
  * @typedef {Object} PlaySkin
  * @property {{ type: string, color: string }} font
  * @property {{ frame: string, rarity: FrameTier }} border
@@ -223,6 +250,154 @@ function unsafeText(value) {
 }
 
 /**
+ * Canonical #rrggbb. Anything else, including CSS, is rejected.
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+export function normalizeSkinHex(value) {
+  if (typeof value !== "string") return null;
+  const hex = value.trim().toLowerCase();
+  if (!HEX6.test(hex)) return null;
+  return hex;
+}
+
+/**
+ * @param {string} hex
+ */
+export function hexChannels(hex) {
+  const safe = normalizeSkinHex(hex);
+  if (!safe) return { r: 0, g: 0, b: 0 };
+  const n = Number.parseInt(safe.slice(1), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+/**
+ * @param {number} r
+ * @param {number} g
+ * @param {number} b
+ */
+export function channelsToHex(r, g, b) {
+  const part = (/** @type {number} */ channel) => {
+    const n = Math.max(0, Math.min(255, Math.round(Number(channel) || 0)));
+    return n.toString(16).padStart(2, "0");
+  };
+  return `#${part(r)}${part(g)}${part(b)}`;
+}
+
+/**
+ * @param {number} value
+ */
+function channelLuma(value) {
+  const s = value / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * @param {string} hex
+ */
+function luma(hex) {
+  const { r, g, b } = hexChannels(hex);
+  return 0.2126 * channelLuma(r) + 0.7152 * channelLuma(g) + 0.0722 * channelLuma(b);
+}
+
+/**
+ * @param {string} a
+ * @param {string} b
+ */
+function contrast(a, b) {
+  const left = luma(a);
+  const right = luma(b);
+  const hi = Math.max(left, right);
+  const lo = Math.min(left, right);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * @param {string} from
+ * @param {string} to
+ * @param {number} amount
+ */
+function mixHex(from, to, amount) {
+  const a = hexChannels(from);
+  const b = hexChannels(to);
+  const t = Math.max(0, Math.min(1, amount));
+  return channelsToHex(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
+}
+
+/**
+ * @param {string} ink
+ * @param {string[]} fills
+ */
+function worstContrast(ink, fills) {
+  return Math.min(...fills.map((fill) => contrast(ink, fill)));
+}
+
+/**
+ * @param {string} name
+ */
+function inkHex(name) {
+  if (name === "light") return INK_HEX.light;
+  if (name === "mid") return INK_HEX.mid;
+  return INK_HEX.dark;
+}
+
+/**
+ * Keep the chosen ink when it stays readable on every fill. Otherwise pick
+ * dark or light, whichever reads better.
+ * @param {string[]} fills
+ * @param {unknown} preferred
+ */
+export function readableFontColor(fills, preferred) {
+  /** @type {string[]} */
+  const colors = [];
+  for (const fill of fills) {
+    const hex = normalizeSkinHex(fill);
+    if (hex) colors.push(hex);
+  }
+  const choice = oneOf(OWN_SKIN_FONT_COLORS, preferred) ? preferred : "dark";
+  if (colors.length === 0) return choice;
+  if (worstContrast(inkHex(choice), colors) >= TEXT_CONTRAST) return choice;
+  let best = "light";
+  let score = -1;
+  for (const name of ["dark", "light"]) {
+    const value = worstContrast(inkHex(name), colors);
+    if (value > score) {
+      score = value;
+      best = name;
+    }
+  }
+  return best;
+}
+
+/**
+ * A few points toward white or black. Close enough to read as one color.
+ * @param {string} hex
+ */
+function gentleSecondary(hex) {
+  const target = luma(hex) > 0.62 ? "#000000" : "#ffffff";
+  return mixHex(hex, target, 0.42);
+}
+
+/**
+ * @param {string} hex
+ */
+function patternTone(hex) {
+  const target = luma(hex) > 0.45 ? "#000000" : "#ffffff";
+  return mixHex(hex, target, 0.4);
+}
+
+/**
+ * @param {string} color
+ * @param {string} gradient
+ */
+function deriveFreePaint(color, gradient) {
+  return {
+    secondary: gradient === "solid" ? color : gentleSecondary(color),
+    pattern: patternTone(color),
+  };
+}
+
+/**
  * @param {unknown} input
  * @returns {OwnSkinConfig}
  */
@@ -240,11 +415,20 @@ export function parseOwnSkinConfig(input) {
     throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
   }
   const record = /** @type {Record<string, unknown>} */ (input);
-  const keys = Object.keys(record);
-  if (keys.length !== CONFIG_KEYS.length || CONFIG_KEYS.some((key) => !Object.hasOwn(record, key))) {
+  if (record.version === OWN_SKIN_FREE_VERSION) return parseFreeConfig(record);
+  if (record.version !== OWN_SKIN_VERSION) {
     throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
   }
-  if (record.version !== OWN_SKIN_VERSION) {
+  return parseLegacyConfig(record);
+}
+
+/**
+ * @param {Record<string, unknown>} record
+ * @returns {LegacyOwnSkinConfig}
+ */
+function parseLegacyConfig(record) {
+  const keys = Object.keys(record);
+  if (keys.length !== CONFIG_KEYS.length || CONFIG_KEYS.some((key) => !Object.hasOwn(record, key))) {
     throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
   }
   const palette = record.palette;
@@ -267,6 +451,47 @@ export function parseOwnSkinConfig(input) {
     throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
   }
   return { version: 1, palette, gradient, pattern, frame, tier, font, fontColor };
+}
+
+/**
+ * @param {Record<string, unknown>} record
+ * @returns {FreeOwnSkinConfig}
+ */
+function parseFreeConfig(record) {
+  const keys = Object.keys(record);
+  if (keys.length !== FREE_KEYS.length || FREE_KEYS.some((key) => !Object.hasOwn(record, key))) {
+    throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
+  }
+  const color = normalizeSkinHex(record.color);
+  const gradient = record.gradient;
+  const pattern = record.pattern;
+  const frame = record.frame;
+  const tier = record.tier;
+  const font = record.font;
+  const fontColor = record.fontColor;
+  if (
+    !color ||
+    !oneOf(OWN_SKIN_FREE_GRADIENTS, gradient) ||
+    !oneOf(OWN_SKIN_QUIET_PATTERNS, pattern) ||
+    !oneOf(OWN_SKIN_FRAMES, frame) ||
+    !oneOf(OWN_SKIN_TIERS, tier) ||
+    !oneOf(OWN_SKIN_FONTS, font) ||
+    !oneOf(OWN_SKIN_FONT_COLORS, fontColor) ||
+    [color, gradient, pattern, frame, tier, font, fontColor].some(unsafeText)
+  ) {
+    throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
+  }
+  const paint = deriveFreePaint(color, gradient);
+  return {
+    version: 2,
+    color,
+    gradient,
+    pattern,
+    frame,
+    tier,
+    font,
+    fontColor: readableFontColor([color, paint.secondary], fontColor),
+  };
 }
 
 /**
@@ -297,6 +522,7 @@ function parseSkinId(input) {
  * @returns {PlaySkin}
  */
 export function renderOwnSkin(config) {
+  if (config.version === 2) return renderFreeSkin(config);
   const colors = paletteEntry(config.palette);
   if (!colors || !oneOf(OWN_SKIN_TIERS, config.tier)) {
     throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
@@ -315,13 +541,38 @@ export function renderOwnSkin(config) {
 }
 
 /**
+ * @param {FreeOwnSkinConfig} config
+ * @returns {PlaySkin}
+ */
+function renderFreeSkin(config) {
+  const paint = deriveFreePaint(config.color, config.gradient);
+  if (!oneOf(OWN_SKIN_TIERS, config.tier)) {
+    throw new OwnSkinError("INVALID", ownSkinCopy.invalid);
+  }
+  return {
+    font: { type: config.font, color: config.fontColor },
+    border: { frame: config.frame, rarity: /** @type {FrameTier} */ (config.tier) },
+    background: {
+      type: config.gradient,
+      colors: { primary: config.color, secondary: paint.secondary },
+      animation: "liquid",
+    },
+    pattern: config.pattern,
+    patternColor: paint.pattern,
+  };
+}
+
+/**
  * @param {{ id?: string, configVersion?: number, config?: unknown } | null | undefined} row
  * @returns {{ id: string, playSkin: PlaySkin } | null}
  */
 export function renderStoredOwnSkin(row) {
-  if (!row || row.configVersion !== OWN_SKIN_VERSION || typeof row.id !== "string") return null;
+  if (!row || typeof row.id !== "string") return null;
+  if (row.configVersion !== OWN_SKIN_VERSION && row.configVersion !== OWN_SKIN_FREE_VERSION) return null;
   try {
-    return { id: row.id, playSkin: renderOwnSkin(parseOwnSkinConfig(row.config)) };
+    const config = parseOwnSkinConfig(row.config);
+    if (config.version !== row.configVersion) return null;
+    return { id: row.id, playSkin: renderOwnSkin(config) };
   } catch {
     return null;
   }
@@ -347,47 +598,70 @@ export function isSafePlaySkin(value) {
   const colorRecord = /** @type {Record<string, unknown>} */ (colors);
   if (typeof colorRecord.highlight === "string" && colorRecord.highlight.length > 0) return false;
   if (backgroundRecord.animation !== "liquid") return false;
+  const primary = normalizeSkinHex(colorRecord.primary);
+  const secondary = normalizeSkinHex(colorRecord.secondary);
+  const patternColor = normalizeSkinHex(skin.patternColor);
   if (
+    !primary ||
+    !secondary ||
+    !patternColor ||
     !oneOf(OWN_SKIN_FONTS, fontRecord.type) ||
     !oneOf(OWN_SKIN_FONT_COLORS, fontRecord.color) ||
     !oneOf(OWN_SKIN_FRAMES, borderRecord.frame) ||
     !oneOf(OWN_SKIN_TIERS, borderRecord.rarity) ||
-    !oneOf(OWN_SKIN_GRADIENTS, backgroundRecord.type) ||
-    !oneOf(OWN_SKIN_PATTERNS, skin.pattern) ||
-    typeof colorRecord.primary !== "string" ||
-    typeof colorRecord.secondary !== "string" ||
-    typeof skin.patternColor !== "string"
+    typeof backgroundRecord.type !== "string"
   ) {
     return false;
   }
-  const match = Object.values(OWN_SKIN_PALETTES).find(
-    (entry) =>
-      entry.primary === colorRecord.primary &&
-      entry.secondary === colorRecord.secondary &&
-      entry.pattern === skin.patternColor,
-  );
-  if (!match) return false;
-  if (skin.pattern === "plain") return true;
-  return patternOverlay(skin.pattern, skin.patternColor) !== null;
+  const legacy = oneOf(OWN_SKIN_PATTERNS, skin.pattern) && oneOf(OWN_SKIN_GRADIENTS, backgroundRecord.type);
+  const fresh =
+    oneOf(OWN_SKIN_QUIET_PATTERNS, skin.pattern) && oneOf(OWN_SKIN_FREE_GRADIENTS, backgroundRecord.type);
+  if (!legacy && !fresh) return false;
+  if (legacy) {
+    const match = Object.values(OWN_SKIN_PALETTES).find(
+      (entry) => entry.primary === primary && entry.secondary === secondary && entry.pattern === patternColor,
+    );
+    if (!match) return false;
+    if (skin.pattern === "plain") return true;
+    return patternOverlay(skin.pattern, patternColor) !== null;
+  }
+  const paint = deriveFreePaint(primary, backgroundRecord.type);
+  if (secondary !== paint.secondary || patternColor !== paint.pattern) return false;
+  if (readableFontColor([primary, secondary], fontRecord.color) !== fontRecord.color) return false;
+  if (skin.pattern === "none") return true;
+  return patternOverlay(skin.pattern, patternColor) !== null;
 }
 
 /**
- * Overlay for a pattern. Returns null for "plain" and for anything off the list.
- * The color has to be a palette pattern color, so it cannot carry CSS.
+ * Overlay for a pattern. Null means a bare fill.
+ * Legacy colors have to be a palette pattern color. Quiet colors are hex only.
  * @param {unknown} pattern
  * @param {unknown} color
- * @returns {{ backgroundImage: string, backgroundSize: string, opacity: number } | null}
+ * @returns {{ backgroundImage: string, backgroundSize: string, backgroundPosition: string, opacity: number } | null}
  */
 export function patternOverlay(pattern, color) {
-  if (pattern === "plain") return null;
-  if (!oneOf(OWN_SKIN_PATTERNS, pattern)) return null;
-  if (typeof color !== "string") return null;
-  const known = Object.values(OWN_SKIN_PALETTES).some((entry) => entry.pattern === color);
-  if (!known || unsafeText(color)) return null;
+  if (pattern === "plain" || pattern === "none") return null;
+  const hex = normalizeSkinHex(color);
+  if (!hex || unsafeText(hex)) return null;
+  if (oneOf(OWN_SKIN_PATTERNS, pattern)) {
+    const known = Object.values(OWN_SKIN_PALETTES).some((entry) => entry.pattern === hex);
+    if (!known) return null;
+    return legacyOverlay(pattern, hex);
+  }
+  if (!oneOf(OWN_SKIN_QUIET_PATTERNS, pattern)) return null;
+  return quietOverlay(pattern, hex);
+}
+
+/**
+ * @param {string} pattern
+ * @param {string} color
+ */
+function legacyOverlay(pattern, color) {
   if (pattern === "dots") {
     return {
       backgroundImage: `radial-gradient(circle, ${color} 1.1px, transparent 1.2px)`,
       backgroundSize: "14px 14px",
+      backgroundPosition: "0 0",
       opacity: 0.4,
     };
   }
@@ -395,6 +669,7 @@ export function patternOverlay(pattern, color) {
     return {
       backgroundImage: `repeating-linear-gradient(45deg, ${color} 0 2px, transparent 2px 10px)`,
       backgroundSize: "auto",
+      backgroundPosition: "0 0",
       opacity: 0.35,
     };
   }
@@ -402,6 +677,7 @@ export function patternOverlay(pattern, color) {
     return {
       backgroundImage: `radial-gradient(circle at 20% 20%, transparent 0 8px, ${color} 8.5px 9px, transparent 9.5px)`,
       backgroundSize: "28px 18px",
+      backgroundPosition: "0 0",
       opacity: 0.4,
     };
   }
@@ -409,7 +685,49 @@ export function patternOverlay(pattern, color) {
     return {
       backgroundImage: `linear-gradient(${color} 1px, transparent 1px), linear-gradient(90deg, ${color} 1px, transparent 1px)`,
       backgroundSize: "16px 16px",
+      backgroundPosition: "0 0",
       opacity: 0.35,
+    };
+  }
+  return null;
+}
+
+/**
+ * Thin, low contrast marks. The color is already a near neighbor of the fill.
+ * @param {string} pattern
+ * @param {string} color
+ */
+function quietOverlay(pattern, color) {
+  if (pattern === "speck") {
+    return {
+      backgroundImage: `radial-gradient(circle, ${color} 0.8px, transparent 0.95px)`,
+      backgroundSize: "16px 16px",
+      backgroundPosition: "0 0",
+      opacity: 0.5,
+    };
+  }
+  if (pattern === "lines") {
+    return {
+      backgroundImage: `repeating-linear-gradient(90deg, ${color} 0 0.7px, transparent 0.7px 14px)`,
+      backgroundSize: "auto",
+      backgroundPosition: "0 0",
+      opacity: 0.45,
+    };
+  }
+  if (pattern === "grain") {
+    return {
+      backgroundImage: `radial-gradient(circle, ${color} 0.7px, transparent 0.9px), radial-gradient(circle, ${color} 0.7px, transparent 0.9px)`,
+      backgroundSize: "5px 5px, 9px 11px",
+      backgroundPosition: "0 0, 2px 3px",
+      opacity: 0.5,
+    };
+  }
+  if (pattern === "wash") {
+    return {
+      backgroundImage: `linear-gradient(180deg, ${color} 0%, transparent 78%)`,
+      backgroundSize: "100% 100%",
+      backgroundPosition: "0 0",
+      opacity: 0.42,
     };
   }
   return null;
@@ -515,7 +833,7 @@ export async function createOwnSkin(store, userId, input) {
     const count = await tx.countSkins(userId);
     if (count >= OWN_SKIN_LIMIT) throw new OwnSkinError("LIMIT", ownSkinCopy.limit);
     try {
-      return await tx.insertSkin({ userId, name, configVersion: OWN_SKIN_VERSION, config });
+      return await tx.insertSkin({ userId, name, configVersion: config.version, config });
     } catch (error) {
       if (isOwnSkinLimitError(error)) throw new OwnSkinError("LIMIT", ownSkinCopy.limit);
       throw error;
@@ -544,7 +862,7 @@ export async function updateOwnSkin(store, userId, input) {
     const skin = await requireOwned(tx, userId, input.id);
     return tx.updateSkin(skin.id, {
       ...(name !== undefined ? { name } : {}),
-      ...(config !== undefined ? { config, configVersion: OWN_SKIN_VERSION } : {}),
+      ...(config !== undefined ? { config, configVersion: config.version } : {}),
     });
   });
   if (!updated || typeof updated !== "object" || !("id" in updated)) {
