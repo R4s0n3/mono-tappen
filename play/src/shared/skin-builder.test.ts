@@ -21,8 +21,10 @@ import {
   draftFromConfig,
   draftFromPlaySkin,
   draftMatchesPlaySkin,
+  completeSkinHex,
   expandSkinHex,
   hasForbiddenDash,
+  patternChoices,
   previewOwnSkin,
   readSkinName,
   saveAction,
@@ -68,6 +70,11 @@ describe("skin builder drafts", () => {
     assert.equal(applyDraftChoice(draft, "frame", "gold").frame, "classic");
     assert.equal(expandSkinHex("f91"), "#ff9911");
     assert.equal(expandSkinHex("#FF9912"), "#ff9912");
+    assert.equal(completeSkinHex("#112"), null);
+    assert.equal(completeSkinHex("112"), null);
+    assert.equal(completeSkinHex("#112233"), "#112233");
+    assert.equal(completeSkinHex("112233"), "#112233");
+    assert.deepEqual(patternChoices(defaultOwnSkinDraft()), [...ownSkinCatalog.patterns]);
     assert.equal(suggestDraftName(draft, []), "Orange");
   });
 
@@ -112,6 +119,10 @@ describe("skin builder drafts", () => {
     if (opened.version !== 2) return;
     assert.equal(opened.color, OWN_SKIN_PALETTES.night?.primary);
     assert.equal(opened.pattern, "lines");
+    const worn = draftFromPlaySkin(legacy.playSkin);
+    assert.equal(worn?.pattern, "stripes");
+    assert.ok(patternChoices(worn).includes("stripes"));
+    assert.equal(draftMatchesPlaySkin(worn ?? defaultOwnSkinDraft(), legacy.playSkin), true);
   });
 
   it("names looks, counts the 12 slots, and gates saving", () => {
@@ -211,6 +222,13 @@ describe("skin builder drafts", () => {
     }
     assert.match(playUi, /type="color"/);
     assert.match(playUi, /type="range"/);
+    assert.match(playUi, /completeSkinHex\(event\.target\.value\)/);
+    assert.match(playUi, /expandSkinHex\(raw\)/);
+    assert.match(playUi, /patternChoices\(draft\)/);
+    const hubUi = fs.readFileSync(path.join(repo, "hub/src/app/skins/_components/skin-builder.tsx"), "utf8");
+    assert.match(hubUi, /completeSkinHex\(event\.target\.value\)/);
+    assert.match(hubUi, /expandSkinHex\(raw\)/);
+    assert.match(hubUi, /patternChoices\(draft\)/);
     assert.doesNotMatch(playUi, /ownSkinCatalog\.palettes/);
     assert.match(playUi, /getRuntime\(\)\.platform === "ios"/);
     assert.match(playUi, /builderSurfacePrompt\(surface\)/);

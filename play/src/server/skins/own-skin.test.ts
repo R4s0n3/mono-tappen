@@ -267,6 +267,23 @@ describe("own skin config", () => {
     if (paper.version !== 2) return;
     assert.equal(paper.fontColor, "dark");
 
+    const gray = parseOwnSkinConfig({
+      version: 2,
+      color: "#777777",
+      gradient: "solid",
+      pattern: "none",
+      frame: "classic",
+      tier: "common",
+      font: "sans",
+      fontColor: "light",
+    });
+    assert.equal(gray.version, 2);
+    if (gray.version !== 2) return;
+    assert.equal(gray.fontColor, "dark");
+    const graySkin = renderOwnSkin(gray);
+    assert.equal(isSafePlaySkin(graySkin), true);
+    assert.equal(isSafePlaySkin({ ...graySkin, font: { ...graySkin.font, color: "light" } }), false);
+
     const tampered = {
       ...skin,
       background: {

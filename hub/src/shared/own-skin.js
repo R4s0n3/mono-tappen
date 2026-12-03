@@ -51,7 +51,9 @@ export const OWN_SKIN_FONT_COLORS = ["dark", "mid", "light"];
 const CONFIG_KEYS = ["version", "palette", "gradient", "pattern", "frame", "tier", "font", "fontColor"];
 const FREE_KEYS = ["version", "color", "gradient", "pattern", "frame", "tier", "font", "fontColor"];
 const HEX6 = /^#[0-9a-f]{6}$/;
+/** Same colors as .fontStyle_dark, .fontStyle_mid, and .fontStyle_light. */
 const INK_HEX = { dark: "#0d0e17", mid: "#1d1f2f", light: "#eaeaef" };
+/** Preferred floor. A mid gray cannot reach it with either extreme ink. */
 const TEXT_CONTRAST = 4.5;
 const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,23}$/u;
 const UNSAFE_TEXT = /url\s*\(|:\/\/|[;<>{}\\]/i;
@@ -342,8 +344,11 @@ function inkHex(name) {
 }
 
 /**
- * Keep the chosen ink when it stays readable on every fill. Otherwise pick
- * dark or light, whichever reads better.
+ * Keep the chosen ink when it stays at TEXT_CONTRAST on every fill.
+ * Otherwise use dark or light, whichever reads better on the card.
+ * Mid sits between those two, so it cannot beat both on the same fill.
+ * A mid gray still gets the stronger ink. That is the most readable text
+ * the card can draw, and isSafePlaySkin rejects a weaker one.
  * @param {string[]} fills
  * @param {unknown} preferred
  */
@@ -357,7 +362,7 @@ export function readableFontColor(fills, preferred) {
   const choice = oneOf(OWN_SKIN_FONT_COLORS, preferred) ? preferred : "dark";
   if (colors.length === 0) return choice;
   if (worstContrast(inkHex(choice), colors) >= TEXT_CONTRAST) return choice;
-  let best = "light";
+  let best = "dark";
   let score = -1;
   for (const name of ["dark", "light"]) {
     const value = worstContrast(inkHex(name), colors);

@@ -24,12 +24,14 @@ import {
   channelsToHex,
   choiceLabel,
   defaultOwnSkinDraft,
+  completeSkinHex,
   draftColor,
   draftFromConfig,
   draftFromPlaySkin,
   draftMatchesPlaySkin,
   expandSkinHex,
   hexChannels,
+  patternChoices,
   previewOwnSkin,
   readSkinName,
   saveAction,
@@ -131,9 +133,10 @@ function ColorField({ color, onColor }: { color: string; onColor: (hex: string) 
     setHexText(color.toUpperCase());
   }, [color]);
 
-  function commit(raw: string) {
+  function finishHex(raw: string) {
     const next = expandSkinHex(raw);
     if (next) onColor(next);
+    setHexText((next ?? color).toUpperCase());
   }
 
   const sliders = [
@@ -168,9 +171,10 @@ function ColorField({ color, onColor }: { color: string; onColor: (hex: string) 
             aria-label={skinBuilderCopy.hex}
             onChange={(event) => {
               setHexText(event.target.value);
-              commit(event.target.value);
+              const next = completeSkinHex(event.target.value);
+              if (next) onColor(next);
             }}
-            onBlur={() => setHexText(color.toUpperCase())}
+            onBlur={(event) => finishHex(event.target.value)}
             className="min-h-11 w-full rounded-2xl bg-tappen-blue-800 px-4 font-mono text-base uppercase text-tappen-blue-50 outline-none ring-1 ring-inset ring-tappen-blue-300/40 focus:ring-tappen-sunset-400"
           />
         </label>
@@ -598,7 +602,7 @@ export function SkinBuilder({ signedIn }: { signedIn?: boolean }) {
               label={skinBuilderCopy.pattern}
               group="patterns"
               value={draft.pattern}
-              options={ownSkinCatalog.patterns}
+              options={patternChoices(draft)}
               onPick={(value) => choose("pattern", value)}
             />
             <ChoiceRow

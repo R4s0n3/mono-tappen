@@ -275,6 +275,21 @@ export function expandSkinHex(input) {
 }
 
 /**
+ * Six digits only. Three digit shorthand waits until the field is finished,
+ * so typing #112233 is not rewritten after the third digit.
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+export function completeSkinHex(input) {
+  if (typeof input !== "string") return null;
+  let raw = input.trim().toLowerCase();
+  if (!raw) return null;
+  if (!raw.startsWith("#")) raw = `#${raw}`;
+  if (!/^#[0-9a-f]{6}$/.test(raw)) return null;
+  return normalizeSkinHex(raw);
+}
+
+/**
  * @param {OwnSkinConfig} draft
  * @param {unknown} input
  * @returns {OwnSkinConfig}
@@ -553,6 +568,20 @@ export function palettePrimary(name) {
  */
 export function choiceLabel(group, id) {
   return skinBuilderLabels[group]?.[id] ?? id;
+}
+
+/**
+ * Quiet patterns. A worn loud pattern stays in the row so its chip can show.
+ * @param {OwnSkinConfig | null | undefined} draft
+ * @returns {string[]}
+ */
+export function patternChoices(draft) {
+  const quiet = ownSkinCatalog.patterns;
+  const current = draft?.pattern;
+  if (typeof current === "string" && !quiet.includes(current) && OWN_SKIN_PATTERNS.includes(current)) {
+    return [...quiet, current];
+  }
+  return quiet;
 }
 
 /**
