@@ -179,8 +179,14 @@ describe("premium teasers", () => {
     assert.match(builder, /iosPremiumPath/);
     assert.match(builder, /skinBuilderTeaserSpot/);
     assert.doesNotMatch(builder, /hub\.tappen|shop\/subscribe|stripe|checkout/i);
-    assert.match(page, /premiumSubscribeHref/);
-    assert.match(page, /AccountPremiumNote/);
+    assert.doesNotMatch(page, /premiumSubscribeHref|AccountPremiumNote|entitlementCopy/);
+    assert.match(page, /Host a night/);
+    assert.match(page, /<span className="text-xs uppercase">join<\/span>/);
+    assert.match(page, /href="https:\/\/hub\.tappen\.app"/);
+    const nativeHome = fs.readFileSync(path.join(repo, "play/native/src/screens/home.tsx"), "utf8");
+    assert.doesNotMatch(nativeHome, /AccountPremiumNote|entitlementCopy|Get Premium/);
+    assert.match(account, /AccountPremiumNote/);
+    assert.match(account, /PremiumPanel/);
     assert.match(panel, /accountOfferVisible/);
     assert.match(panel, /purchasePremium/);
     assert.match(panel, /Get Premium/);
