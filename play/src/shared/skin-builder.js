@@ -33,6 +33,7 @@ export const skinBuilderCopy = {
   previewTag: "Preview",
   newLook: "New look",
   save: "Save look",
+  saveShort: "Save",
   update: "Update look",
   wear: "Wear it",
   wearing: "On your cards",
@@ -78,6 +79,7 @@ export const skinBuilderCopy = {
   errorGeneric: "That did not save. Try again.",
   unreadable: "That look cannot be shown. You can still drop it.",
   listError: "Could not load your looks.",
+  close: "Close",
 };
 
 /** @type {Record<string, Record<string, string>>} */

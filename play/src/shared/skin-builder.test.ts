@@ -238,6 +238,22 @@ describe("skin builder drafts", () => {
     assert.doesNotMatch(playUi, /stripe|checkout|hub\.tappen|shop\/subscribe/i);
     assert.doesNotMatch(nativeScreen, /stripe|checkout|hub\.tappen|shop\/subscribe/i);
     assert.match(screens, /path: "\/skins"/);
+    assert.match(playUi, /skin-stage/);
+    assert.match(hubUi, /skin-stage/);
+    assert.match(playUi, /skin-sheet/);
+    assert.match(hubUi, /skin-sheet/);
+    assert.match(playUi, /openTool\("color"\)/);
+    assert.match(hubUi, /openTool\("color"\)/);
+    assert.match(playUi, /safe-area-inset-bottom|skin-stage/);
+    const playCss = fs.readFileSync(path.join(repo, "play/src/styles/globals.css"), "utf8");
+    const hubCss = fs.readFileSync(path.join(repo, "hub/src/styles/globals.css"), "utf8");
+    for (const css of [playCss, hubCss]) {
+      assert.match(css, /100dvh/);
+      assert.match(css, /env\(safe-area-inset-top\)/);
+      assert.match(css, /env\(safe-area-inset-bottom\)/);
+    }
+    assert.match(playUi, /min-w-11/);
+    assert.match(hubUi, /min-w-11/);
     const back = cardBackMarkup(playUi);
     assert.match(back, /primary=\{back\.primary\}/);
     assert.doesNotMatch(back, /pattern/);
