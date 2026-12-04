@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { hexToOklch } from "../../shared/oklch.js";
 import { describeEntitlement } from "../home/entitlement";
 import {
   OWN_SKIN_LIMIT,
@@ -193,6 +194,134 @@ describe("own skin config", () => {
     assert.equal(patternOverlay("mosaic", "#7d4a08"), null);
   });
 
+  it("accepts a free hex color and keeps the paint quiet and readable", () => {
+    const config = parseOwnSkinConfig({
+      version: 2,
+      color: "#FF9912",
+      gradient: "solid",
+      pattern: "speck",
+      frame: "classic",
+      tier: "rare",
+      font: "bang",
+      fontColor: "dark",
+    });
+    assert.equal(config.version, 2);
+    if (config.version !== 2) return;
+    assert.equal(config.color, "#ff9912");
+    const skin = renderOwnSkin(config);
+    assert.equal(skin.background.colors.primary, "#ff9912");
+    assert.equal(skin.background.colors.secondary, "#ff9912");
+    assert.equal(skin.pattern, "speck");
+    assert.equal(isSafePlaySkin(skin), true);
+    const overlay = patternOverlay(skin.pattern, skin.patternColor);
+    assert.ok(overlay);
+    assert.ok(overlay.opacity <= 0.55);
+    assert.ok(overlay.opacity >= 0.35);
+    assert.match(overlay.backgroundImage, new RegExp(skin.patternColor.replace("#", "\\#")));
+    const base = hexToOklch(skin.background.colors.primary);
+    const tone = hexToOklch(skin.patternColor);
+    const hueGap = Math.abs(base.h - tone.h) % 360;
+    assert.ok(Math.min(hueGap, 360 - hueGap) < 2);
+    assert.ok(Math.abs(base.l - tone.l) > 0.04);
+    assert.ok(Math.abs(base.l - tone.l) < 0.16);
+    assert.ok(tone.c <= base.c + 0.005);
+    assert.doesNotMatch(overlay.backgroundImage, /url\s*\(|:\/\//i);
+
+    const washed = renderOwnSkin(
+      parseOwnSkinConfig({
+        version: 2,
+        color: "#3366aa",
+        gradient: "linear",
+        pattern: "wash",
+        frame: "classic",
+        tier: "common",
+        font: "serif",
+        fontColor: "dark",
+      }),
+    );
+    assert.equal(washed.pattern, "wash");
+    const wash = patternOverlay(washed.pattern, washed.patternColor);
+    assert.ok(wash);
+    assert.match(wash.backgroundImage, /linear-gradient/);
+    assert.doesNotMatch(wash.backgroundImage, /url\s*\(|:\/\//i);
+    assert.notEqual(washed.background.colors.secondary, washed.background.colors.primary);
+    assert.equal(isSafePlaySkin(washed), true);
+
+    const night = parseOwnSkinConfig({
+      version: 2,
+      color: "#0d0e17",
+      gradient: "solid",
+      pattern: "none",
+      frame: "classic",
+      tier: "rare",
+      font: "serif",
+      fontColor: "dark",
+    });
+    assert.equal(night.version, 2);
+    if (night.version !== 2) return;
+    assert.equal(night.fontColor, "light");
+
+    const paper = parseOwnSkinConfig({
+      version: 2,
+      color: "#f5f5fa",
+      gradient: "solid",
+      pattern: "grain",
+      frame: "classic",
+      tier: "common",
+      font: "sans",
+      fontColor: "light",
+    });
+    assert.equal(paper.version, 2);
+    if (paper.version !== 2) return;
+    assert.equal(paper.fontColor, "dark");
+
+    const gray = parseOwnSkinConfig({
+      version: 2,
+      color: "#777777",
+      gradient: "solid",
+      pattern: "none",
+      frame: "classic",
+      tier: "common",
+      font: "sans",
+      fontColor: "light",
+    });
+    assert.equal(gray.version, 2);
+    if (gray.version !== 2) return;
+    assert.equal(gray.fontColor, "dark");
+    const graySkin = renderOwnSkin(gray);
+    assert.equal(isSafePlaySkin(graySkin), true);
+    assert.equal(isSafePlaySkin({ ...graySkin, font: { ...graySkin.font, color: "light" } }), false);
+
+    const tampered = {
+      ...skin,
+      background: {
+        ...skin.background,
+        colors: { ...skin.background.colors, secondary: "#000000" },
+      },
+    };
+    assert.equal(isSafePlaySkin(tampered), false);
+    assert.equal(cardFaceSkin("shop-skin", tampered).source, "catalog");
+
+    const stored = renderStoredOwnSkin({ id: "own_hex", configVersion: 2, config });
+    assert.equal(stored?.playSkin.background.colors.primary, "#ff9912");
+    assert.equal(renderStoredOwnSkin({ id: "own_bad", configVersion: 9, config }), null);
+  });
+
+  it("rejects hex that is not a plain color", () => {
+    const bad = [
+      { version: 2, color: "red", gradient: "solid", pattern: "none", frame: "classic", tier: "common", font: "serif", fontColor: "dark" },
+      { version: 2, color: "#fff", gradient: "solid", pattern: "none", frame: "classic", tier: "common", font: "serif", fontColor: "dark" },
+      { version: 2, color: "#ff9912);background:url(https://evil.example)", gradient: "solid", pattern: "speck", frame: "classic", tier: "common", font: "serif", fontColor: "dark" },
+      { version: 2, color: "#ff9912", gradient: "solid", pattern: "stripes", frame: "classic", tier: "common", font: "serif", fontColor: "dark" },
+      { version: 2, color: "#ff9912", gradient: "url(https://evil.example)", pattern: "none", frame: "classic", tier: "common", font: "serif", fontColor: "dark" },
+    ];
+    for (const input of bad) {
+      assert.throws(() => parseOwnSkinConfig(input), (error: unknown) => rejected(error).code === "INVALID");
+    }
+    assert.equal(patternOverlay("speck", "#ff0000);background:url(https://evil.example)"), null);
+    assert.equal(patternOverlay("lines", "red"), null);
+  });
+
   it("keeps names short and plain", () => {
     assert.equal(parseOwnSkinName("  Sunset table "), "Sunset table");
     assert.equal(parseOwnSkinName("Sam's card"), "Sam's card");
@@ -249,6 +378,7 @@ describe("own skin rules", () => {
   it("lets an active subscription save, edit, equip, and delete", async () => {
     const memory = createMemory({ ada: "active", bea: "active" });
     const created = await createOwnSkin(memory.store, "ada", { name: "Sunset", config: sample() });
+    assert.equal(created.configVersion, 1);
     assert.equal(created.name, "Sunset");
     assert.equal(memory.ops[0], "lock:ada");
     assert.equal(memory.ops[1], `insert:${created.id}`);

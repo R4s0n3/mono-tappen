@@ -34,6 +34,7 @@ type CardSkinProps = {
     overlay?: {
         backgroundImage: string,
         backgroundSize: string,
+        backgroundPosition?: string,
         opacity: number,
     } | null
 }

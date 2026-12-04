@@ -421,8 +421,8 @@ model HomeBoxAttempt {
   @@index([ipHash, createdAt])
 }
 
-/// A card skin saved by one account. `config` is versioned JSON from the
-/// skin builder allowlist (palette, gradient, pattern, frame tier, font).
+/// A card skin saved by one account. `config` is versioned JSON.
+/// Version 1 is the palette allowlist. Version 2 is one hex color plus a quiet pattern.
 /// The database trigger own_skin_limit caps each account at 12 rows.
 /// Migration: play/prisma/migrations/20261120183000_own_skins.
 model OwnSkin {

@@ -3,7 +3,7 @@ import "@/styles/globals.css";
 import { TRPCReactProvider } from "@/trpc/react";
 import { Playfair_Display, Titillium_Web, Lilita_One } from "next/font/google";
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 
 
 const playfair = Playfair_Display({
@@ -26,6 +26,10 @@ const lilitaOne = Lilita_One({
 });
 
 
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "Tappen Admin HUB",

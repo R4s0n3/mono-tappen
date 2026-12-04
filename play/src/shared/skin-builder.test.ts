@@ -10,6 +10,7 @@ import { OWN_SKIN_PALETTES, ownSkinCatalog, renderOwnSkin } from "./own-skin.js"
 import {
   accountAccess,
   applyDraftChoice,
+  applyDraftColor,
   builderSurfacePrompt,
   canCreateOwnSkin,
   canMutateSkins,
@@ -17,15 +18,20 @@ import {
   choiceLabel,
   classicPreviewDraft,
   defaultOwnSkinDraft,
+  draftFromConfig,
   draftFromPlaySkin,
   draftMatchesPlaySkin,
+  completeSkinHex,
+  expandSkinHex,
   hasForbiddenDash,
+  patternChoices,
   previewOwnSkin,
   readSkinName,
   saveAction,
   skinBuilderLabels,
   skinBuilderText,
   skinSlotLabel,
+  suggestDraftName,
   suggestSkinName,
 } from "./skin-builder.js";
 
@@ -45,39 +51,78 @@ describe("skin builder drafts", () => {
     const first = previewOwnSkin(draft);
     assert.equal(first.ok, true);
     if (!first.ok) return;
-    assert.equal(first.playSkin.background.colors.primary, OWN_SKIN_PALETTES.sunset?.primary);
-    assert.equal(first.playSkin.pattern, "dots");
+    assert.equal(first.playSkin.background.colors.primary, "#ff9912");
+    assert.equal(first.playSkin.pattern, "speck");
     assert.equal(first.playSkin.font.type, "bang");
     assert.equal(first.playSkin.border.rarity, "rare");
 
-    const next = previewOwnSkin(applyDraftChoice(applyDraftChoice(draft, "palette", "night"), "pattern", "waves"));
+    const next = previewOwnSkin(applyDraftChoice(applyDraftColor(draft, "#112233"), "pattern", "wash"));
     assert.equal(next.ok, true);
     if (!next.ok) return;
-    assert.equal(next.playSkin.background.colors.primary, OWN_SKIN_PALETTES.night?.primary);
-    assert.equal(next.playSkin.pattern, "waves");
-    assert.equal(applyDraftChoice(draft, "palette", "nope").palette, draft.palette);
+    assert.equal(next.playSkin.background.colors.primary, "#112233");
+    assert.equal(next.playSkin.pattern, "wash");
+    assert.equal(next.playSkin.background.type, "solid");
+    assert.equal(next.playSkin.background.colors.secondary, "#112233");
+    const ignored = applyDraftColor(draft, "nope");
+    assert.equal(ignored.version, 2);
+    if (ignored.version === 2 && draft.version === 2) assert.equal(ignored.color, draft.color);
+    assert.equal(applyDraftChoice(draft, "pattern", "waves").pattern, draft.pattern);
     assert.equal(applyDraftChoice(draft, "frame", "gold").frame, "classic");
+    assert.equal(expandSkinHex("f91"), "#ff9911");
+    assert.equal(expandSkinHex("#FF9912"), "#ff9912");
+    assert.equal(completeSkinHex("#112"), null);
+    assert.equal(completeSkinHex("112"), null);
+    assert.equal(completeSkinHex("#112233"), "#112233");
+    assert.equal(completeSkinHex("112233"), "#112233");
+    assert.deepEqual(patternChoices(defaultOwnSkinDraft()), [...ownSkinCatalog.patterns]);
+    assert.equal(suggestDraftName(draft, []), "Orange");
   });
 
   it("keeps the card back to skin color, the mark, and gloss", () => {
-    const legendary = previewOwnSkin({ ...defaultOwnSkinDraft(), tier: "legendary", pattern: "grid" });
+    const legendary = previewOwnSkin({ ...defaultOwnSkinDraft(), tier: "legendary", pattern: "grain" });
     assert.equal(legendary.ok, true);
     if (!legendary.ok) return;
     const input = cardBackInputForOwnSkin(legendary.playSkin);
     assert.ok(input);
     assert.equal(input?.highlight, null);
     assert.equal(Object.hasOwn(input ?? {}, "pattern"), false);
-    assert.equal(JSON.stringify(input).includes("grid"), false);
+    assert.equal(JSON.stringify(input).includes("grain"), false);
     const tone = cardBackTone(input);
-    assert.equal(tone.fill, OWN_SKIN_PALETTES.sunset?.primary);
+    assert.equal(tone.fill, "#ff9912");
     assert.ok(tone.gloss > 0.75);
     assert.equal(tone.glossTint, "#ffffff");
 
     const roundTrip = draftFromPlaySkin(legendary.playSkin);
     assert.equal(roundTrip?.tier, "legendary");
-    assert.equal(roundTrip?.pattern, "grid");
+    assert.equal(roundTrip?.pattern, "grain");
     assert.equal(draftMatchesPlaySkin(roundTrip ?? defaultOwnSkinDraft(), legendary.playSkin), true);
     assert.equal(draftFromPlaySkin(renderOwnSkin(classicPreviewDraft()))?.pattern, "plain");
+  });
+
+  it("opens a saved palette skin as that color with a quiet pattern", () => {
+    const legacy = previewOwnSkin({
+      version: 1,
+      palette: "night",
+      gradient: "radial",
+      pattern: "stripes",
+      frame: "classic",
+      tier: "epic",
+      font: "serif",
+      fontColor: "light",
+    });
+    assert.equal(legacy.ok, true);
+    if (!legacy.ok) return;
+    assert.equal(legacy.playSkin.background.colors.primary, OWN_SKIN_PALETTES.night?.primary);
+    assert.equal(legacy.playSkin.pattern, "stripes");
+    const opened = draftFromConfig(legacy.config);
+    assert.equal(opened.version, 2);
+    if (opened.version !== 2) return;
+    assert.equal(opened.color, OWN_SKIN_PALETTES.night?.primary);
+    assert.equal(opened.pattern, "lines");
+    const worn = draftFromPlaySkin(legacy.playSkin);
+    assert.equal(worn?.pattern, "stripes");
+    assert.ok(patternChoices(worn).includes("stripes"));
+    assert.equal(draftMatchesPlaySkin(worn ?? defaultOwnSkinDraft(), legacy.playSkin), true);
   });
 
   it("names looks, counts the 12 slots, and gates saving", () => {
@@ -138,6 +183,7 @@ describe("skin builder drafts", () => {
   it("keeps the helper and the card back identical in hub and play", () => {
     const pairs: Array<[string, string]> = [
       ["play/src/shared/skin-builder.js", "hub/src/shared/skin-builder.js"],
+      ["play/src/shared/oklch.js", "hub/src/shared/oklch.js"],
       ["play/src/shared/card-back.ts", "hub/src/shared/card-back.ts"],
       ["play/src/app/_components/tappen-card/card-back.tsx", "hub/src/app/_components/tappen-card/card-back.tsx"],
       ["play/src/app/_components/tappen-card/mark.tsx", "hub/src/app/_components/tappen-card/mark.tsx"],
@@ -175,11 +221,39 @@ describe("skin builder drafts", () => {
       assert.equal(source.includes("\u2013"), false);
       assert.equal(source.includes(" - "), false);
     }
+    assert.match(playUi, /type="color"/);
+    assert.match(playUi, /type="range"/);
+    assert.match(playUi, /oklchSliderTrack/);
+    assert.doesNotMatch(playUi, /skinBuilderCopy\.red/);
+    assert.match(playUi, /completeSkinHex\(event\.target\.value\)/);
+    assert.match(playUi, /expandSkinHex\(raw\)/);
+    assert.match(playUi, /patternChoices\(draft\)/);
+    const hubUi = fs.readFileSync(path.join(repo, "hub/src/app/skins/_components/skin-builder.tsx"), "utf8");
+    assert.match(hubUi, /completeSkinHex\(event\.target\.value\)/);
+    assert.match(hubUi, /expandSkinHex\(raw\)/);
+    assert.match(hubUi, /patternChoices\(draft\)/);
+    assert.doesNotMatch(playUi, /ownSkinCatalog\.palettes/);
     assert.match(playUi, /getRuntime\(\)\.platform === "ios"/);
     assert.match(playUi, /builderSurfacePrompt\(surface\)/);
     assert.doesNotMatch(playUi, /stripe|checkout|hub\.tappen|shop\/subscribe/i);
     assert.doesNotMatch(nativeScreen, /stripe|checkout|hub\.tappen|shop\/subscribe/i);
     assert.match(screens, /path: "\/skins"/);
+    assert.match(playUi, /skin-stage/);
+    assert.match(hubUi, /skin-stage/);
+    assert.match(playUi, /skin-sheet/);
+    assert.match(hubUi, /skin-sheet/);
+    assert.match(playUi, /openTool\("color"\)/);
+    assert.match(hubUi, /openTool\("color"\)/);
+    assert.match(playUi, /safe-area-inset-bottom|skin-stage/);
+    const playCss = fs.readFileSync(path.join(repo, "play/src/styles/globals.css"), "utf8");
+    const hubCss = fs.readFileSync(path.join(repo, "hub/src/styles/globals.css"), "utf8");
+    for (const css of [playCss, hubCss]) {
+      assert.match(css, /100dvh/);
+      assert.match(css, /env\(safe-area-inset-top\)/);
+      assert.match(css, /env\(safe-area-inset-bottom\)/);
+    }
+    assert.match(playUi, /min-w-11/);
+    assert.match(hubUi, /min-w-11/);
     const back = cardBackMarkup(playUi);
     assert.match(back, /primary=\{back\.primary\}/);
     assert.doesNotMatch(back, /pattern/);

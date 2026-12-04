@@ -8,8 +8,12 @@
 import {
   OWN_SKIN_LIMIT,
   OWN_SKIN_PALETTES,
+  OWN_SKIN_PATTERNS,
   OwnSkinError,
+  channelsToHex,
+  hexChannels,
   isSafePlaySkin,
+  normalizeSkinHex,
   ownSkinCatalog,
   ownSkinCopy,
   parseOwnSkinConfig,
@@ -29,6 +33,7 @@ export const skinBuilderCopy = {
   previewTag: "Preview",
   newLook: "New look",
   save: "Save look",
+  saveShort: "Save",
   update: "Update look",
   wear: "Wear it",
   wearing: "On your cards",
@@ -39,13 +44,17 @@ export const skinBuilderCopy = {
   keep: "Keep it",
   flipFace: "See the face",
   flipBack: "See the back",
-  palette: "Palette",
-  gradient: "Gradient",
+  color: "Color",
+  hex: "Hex",
+  lightness: "Lightness",
+  chroma: "Chroma",
+  hue: "Hue",
   pattern: "Pattern",
   frame: "Frame",
   frameNote: "Classic shape.",
   font: "Font",
   ink: "Ink",
+  inkNote: "Ink stays readable on the card.",
   name: "Name",
   namePlaceholder: "Sunset table",
   saved: "Your looks",
@@ -70,6 +79,7 @@ export const skinBuilderCopy = {
   errorGeneric: "That did not save. Try again.",
   unreadable: "That look cannot be shown. You can still drop it.",
   listError: "Could not load your looks.",
+  close: "Close",
 };
 
 /** @type {Record<string, Record<string, string>>} */
@@ -89,6 +99,11 @@ export const skinBuilderLabels = {
     radial: "Radial",
   },
   patterns: {
+    none: "None",
+    speck: "Dots",
+    lines: "Lines",
+    grain: "Grain",
+    wash: "Gradient",
     plain: "Plain",
     dots: "Dots",
     stripes: "Stripes",
@@ -119,10 +134,10 @@ export const skinBuilderLabels = {
  */
 export function defaultOwnSkinDraft() {
   return {
-    version: 1,
-    palette: "sunset",
-    gradient: "linear",
-    pattern: "dots",
+    version: 2,
+    color: "#ff9912",
+    gradient: "solid",
+    pattern: "speck",
     frame: "classic",
     tier: "rare",
     font: "bang",
@@ -147,21 +162,54 @@ export function classicPreviewDraft() {
   };
 }
 
+/** @type {Record<string, string>} */
+const LEGACY_TO_QUIET = {
+  plain: "none",
+  dots: "speck",
+  stripes: "lines",
+  waves: "grain",
+  grid: "lines",
+};
+
 /**
+ * Editor shape. A saved palette look opens as its main color and a quiet pattern.
  * @param {OwnSkinConfig} config
- * @returns {OwnSkinConfig}
+ * @returns {import("./own-skin.js").FreeOwnSkinConfig}
  */
-export function draftFromConfig(config) {
+function freeDraftFromLegacy(config) {
+  const palette = config.version === 1 ? OWN_SKIN_PALETTES[config.palette] : null;
+  const pattern = config.version === 1 ? (LEGACY_TO_QUIET[config.pattern] ?? "none") : "none";
   return {
-    version: 1,
-    palette: config.palette,
-    gradient: config.gradient,
-    pattern: config.pattern,
+    version: 2,
+    color: palette?.primary ?? "#ff9912",
+    gradient: "solid",
+    pattern,
     frame: config.frame,
     tier: config.tier,
     font: config.font,
     fontColor: config.fontColor,
   };
+}
+
+/**
+ * @param {OwnSkinConfig} config
+ * @returns {OwnSkinConfig}
+ */
+export function draftFromConfig(config) {
+  const next = config.version === 2
+    ? {
+        version: /** @type {2} */ (2),
+        color: config.color,
+        gradient: config.gradient,
+        pattern: config.pattern,
+        frame: config.frame,
+        tier: config.tier,
+        font: config.font,
+        fontColor: config.fontColor,
+      }
+    : freeDraftFromLegacy(config);
+  const painted = previewOwnSkin(next);
+  return painted.ok ? painted.config : next;
 }
 
 /**
@@ -171,11 +219,39 @@ export function draftFromConfig(config) {
  * @returns {OwnSkinConfig}
  */
 export function applyDraftChoice(draft, key, value) {
+  if (!draft) return draft;
+  if (key === "palette" && draft.version === 1) {
+    if (!ownSkinCatalog.palettes.includes(value)) return draft;
+    return { ...draft, palette: value };
+  }
+  if (key === "pattern") {
+    if (ownSkinCatalog.patterns.includes(value)) {
+      const base = draft.version === 2 ? draft : freeDraftFromLegacy(draft);
+      const next = { ...base, pattern: value, gradient: "solid" };
+      const painted = previewOwnSkin(next);
+      return painted.ok ? painted.config : next;
+    }
+    if (draft.version === 1 && OWN_SKIN_PATTERNS.includes(value)) {
+      return { ...draft, pattern: value };
+    }
+    return draft;
+  }
+  if (key === "gradient") {
+    const list = draft.version === 2 ? ["solid", "linear", "radial"] : ownSkinCatalog.gradients;
+    if (!list.includes(value)) return draft;
+    const next = { ...draft, gradient: value };
+    if (next.version !== 2) return next;
+    const painted = previewOwnSkin(next);
+    return painted.ok ? painted.config : next;
+  }
+  if (key === "fontColor" && draft.version === 2) {
+    if (!ownSkinCatalog.fontColors.includes(value)) return draft;
+    const next = { ...draft, fontColor: value };
+    const painted = previewOwnSkin(next);
+    return painted.ok ? painted.config : draft;
+  }
   /** @type {Record<string, readonly string[]>} */
   const allowed = {
-    palette: ownSkinCatalog.palettes,
-    gradient: ownSkinCatalog.gradients,
-    pattern: ownSkinCatalog.patterns,
     tier: ownSkinCatalog.tiers,
     font: ownSkinCatalog.fonts,
     fontColor: ownSkinCatalog.fontColors,
@@ -185,11 +261,79 @@ export function applyDraftChoice(draft, key, value) {
 }
 
 /**
+ * Accepts #RGB, #RRGGBB, or the same without a hash. Returns canonical #rrggbb.
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+export function expandSkinHex(input) {
+  if (typeof input !== "string") return null;
+  let raw = input.trim().toLowerCase();
+  if (!raw) return null;
+  if (!raw.startsWith("#")) raw = `#${raw}`;
+  if (/^#[0-9a-f]{3}$/.test(raw)) {
+    raw = `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`;
+  }
+  return normalizeSkinHex(raw);
+}
+
+/**
+ * Six digits only. Three digit shorthand waits until the field is finished,
+ * so typing #112233 is not rewritten after the third digit.
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+export function completeSkinHex(input) {
+  if (typeof input !== "string") return null;
+  let raw = input.trim().toLowerCase();
+  if (!raw) return null;
+  if (!raw.startsWith("#")) raw = `#${raw}`;
+  if (!/^#[0-9a-f]{6}$/.test(raw)) return null;
+  return normalizeSkinHex(raw);
+}
+
+/**
+ * @param {OwnSkinConfig} draft
+ * @param {unknown} input
+ * @returns {OwnSkinConfig}
+ */
+export function applyDraftColor(draft, input) {
+  const hex = expandSkinHex(input);
+  if (!hex || !draft) return draft;
+  const base = draft.version === 2 ? draft : freeDraftFromLegacy(draft);
+  const next = { ...base, color: hex };
+  const painted = previewOwnSkin(next);
+  return painted.ok ? painted.config : draft;
+}
+
+/**
+ * @param {OwnSkinConfig | null | undefined} draft
+ */
+export function draftColor(draft) {
+  if (draft?.version === 2) return draft.color;
+  if (draft?.version === 1) return OWN_SKIN_PALETTES[draft.palette]?.primary ?? "#ff9912";
+  return "#ff9912";
+}
+
+export { channelsToHex, hexChannels };
+
+/**
  * @param {OwnSkinConfig | null | undefined} left
  * @param {OwnSkinConfig | null | undefined} right
  */
 export function draftsEqual(left, right) {
-  if (!left || !right) return false;
+  if (!left || !right || left.version !== right.version) return false;
+  if (left.version === 2 && right.version === 2) {
+    return (
+      left.color === right.color &&
+      left.gradient === right.gradient &&
+      left.pattern === right.pattern &&
+      left.frame === right.frame &&
+      left.tier === right.tier &&
+      left.font === right.font &&
+      left.fontColor === right.fontColor
+    );
+  }
+  if (left.version !== 1 || right.version !== 1) return false;
   return (
     left.palette === right.palette &&
     left.gradient === right.gradient &&
@@ -215,10 +359,21 @@ export function draftFromPlaySkin(playSkin) {
       entry.pattern === playSkin.patternColor
     );
   });
-  if (!palette) return null;
+  if (palette && OWN_SKIN_PATTERNS.includes(playSkin.pattern)) {
+    return {
+      version: 1,
+      palette,
+      gradient: playSkin.background.type,
+      pattern: playSkin.pattern,
+      frame: playSkin.border.frame,
+      tier: playSkin.border.rarity,
+      font: playSkin.font.type,
+      fontColor: playSkin.font.color,
+    };
+  }
   return {
-    version: 1,
-    palette,
+    version: 2,
+    color: playSkin.background.colors.primary,
     gradient: playSkin.background.type,
     pattern: playSkin.pattern,
     frame: playSkin.border.frame,
@@ -284,13 +439,55 @@ export function readSkinName(input) {
  * @param {readonly string[]} taken
  */
 export function suggestSkinName(palette, taken) {
-  const base = skinBuilderLabels.palettes?.[palette] ?? "Look";
+  const named = skinBuilderLabels.palettes?.[palette];
+  const base = named ?? (palette.trim() ? palette.trim() : "Look");
   if (!taken.includes(base)) return base;
   for (let i = 2; i <= OWN_SKIN_LIMIT; i += 1) {
     const name = `${base} ${i}`;
     if (!taken.includes(name)) return name;
   }
   return base;
+}
+
+/**
+ * A short name from the painted color. Used for a new look.
+ * @param {string} hex
+ */
+function hueName(hex) {
+  const { r, g, b } = hexChannels(hex);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 510;
+  const saturation = max === min ? 0 : (max - min) / (255 * (1 - Math.abs(2 * light - 1)));
+  if (saturation < 0.18) {
+    if (light > 0.82) return "Mist";
+    if (light < 0.2) return "Ink";
+    return "Stone";
+  }
+  const delta = max - min;
+  let hue = 0;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue *= 60;
+  if (hue < 0) hue += 360;
+  if (hue < 18 || hue >= 345) return "Red";
+  if (hue < 45) return "Orange";
+  if (hue < 70) return "Gold";
+  if (hue < 160) return "Green";
+  if (hue < 200) return "Teal";
+  if (hue < 255) return "Blue";
+  if (hue < 320) return "Purple";
+  return "Pink";
+}
+
+/**
+ * @param {OwnSkinConfig} draft
+ * @param {readonly string[]} taken
+ */
+export function suggestDraftName(draft, taken) {
+  if (draft.version === 1) return suggestSkinName(draft.palette, taken);
+  return suggestSkinName(hueName(draft.color), taken);
 }
 
 /**
@@ -373,6 +570,20 @@ export function palettePrimary(name) {
  */
 export function choiceLabel(group, id) {
   return skinBuilderLabels[group]?.[id] ?? id;
+}
+
+/**
+ * Quiet patterns. A worn loud pattern stays in the row so its chip can show.
+ * @param {OwnSkinConfig | null | undefined} draft
+ * @returns {string[]}
+ */
+export function patternChoices(draft) {
+  const quiet = ownSkinCatalog.patterns;
+  const current = draft?.pattern;
+  if (typeof current === "string" && !quiet.includes(current) && OWN_SKIN_PATTERNS.includes(current)) {
+    return [...quiet, current];
+  }
+  return quiet;
 }
 
 /**
