@@ -5,8 +5,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
-
-import { calculateDamage } from "@/util/functions";
+import { fileCardReport } from "@/server/moderation/record";
 
 export const cardRouter = createTRPCRouter({
   getByPublicId: publicProcedure
@@ -17,6 +16,7 @@ export const cardRouter = createTRPCRouter({
       select: { 
         content: true,
         nsfw: true,
+        moderation: true,
         likedBy: {
           select:{
             id: true
@@ -37,7 +37,7 @@ export const cardRouter = createTRPCRouter({
       isLiked: boolean;
     }
 
-    if (!existingCard){ 
+    if (!existingCard || existingCard.moderation === "REMOVED"){
       return null
     }
 
@@ -54,22 +54,19 @@ export const cardRouter = createTRPCRouter({
     };
     return card;
   }),
-  reportCard: protectedProcedure
+  reportCard: publicProcedure
   .input(z.object({
-    reason:z.string(),
-    cardId: z.string()
+    reason: z.string(),
+    cardId: z.string().min(1).max(64),
+    deviceId: z.string().min(8).max(64).optional(),
   }))
   .mutation(async ({ ctx, input }) => {
-    const {cardId, reason } = input
-    return ctx.db.card.update({
-      where:{
-        cardId
-      },
-      data:{
-        health: {
-          decrement: calculateDamage(reason)
-        }
-      }
+    return fileCardReport(ctx.db, {
+      reason: input.reason,
+      cardId: input.cardId,
+      userId: ctx.session?.user?.id ?? null,
+      deviceId: input.deviceId,
+      headers: ctx.headers,
     })
   }),
   toggleStarred: protectedProcedure
@@ -131,6 +128,7 @@ export const cardRouter = createTRPCRouter({
         },
         nsfw: false,
         visible: "PUBLIC",
+        moderation: { not: "REMOVED" },
         health: { gte: 700000 }
       },
       take: 100, // Get more cards than needed
@@ -149,6 +147,7 @@ export const cardRouter = createTRPCRouter({
         where: {
           visible: "PUBLIC",
           nsfw: false,
+          moderation: "CLEAR",
           health: { gte: 500000 }
         },
         take: 100, // Get more cards than needed
@@ -166,6 +165,7 @@ export const cardRouter = createTRPCRouter({
     if(input.did === "favs"){
       return db.card.findMany({
         where: {
+              moderation: { not: "REMOVED" },
               likedBy: {
                 some: {
                   id: ctx.session?.user.id,
@@ -186,6 +186,7 @@ export const cardRouter = createTRPCRouter({
     
     return db.card.findMany({
     where:{
+      moderation: { not: "REMOVED" },
       decks:{
         some:{
           id: input.did
@@ -202,6 +203,7 @@ export const cardRouter = createTRPCRouter({
 if(input.tid && input.tid?.length > 0){
   const cards = await db.card.findMany({
     where:{
+      moderation: "CLEAR",
       tags: {
         some: {  
           name: { in: input.tid, mode: "insensitive" }
@@ -222,6 +224,7 @@ if(input.tid && input.tid?.length > 0){
 if(input.game !== undefined && input.game?.length > 0){
   return db.card.findMany({
     where:{
+      moderation: { not: "REMOVED" },
       cardId:{
         in:input.game.filter(Boolean)
       }
@@ -236,6 +239,7 @@ if(input.game !== undefined && input.game?.length > 0){
 return db.card.findMany({
   where:{
     visible: "PUBLIC",
+    moderation: "CLEAR",
     health: {
       gte: 1000000
     }

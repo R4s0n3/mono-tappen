@@ -111,6 +111,8 @@ export function ControllerView({
           intro={intro}
           socket={socket}
           onAdvance={async () => undefined}
+          cardId={state.turn.cardId}
+          reportable={state.deckId !== null}
         />
       ) : (
         <p className="flex flex-1 items-center justify-center px-8 text-tappen-blue-300">

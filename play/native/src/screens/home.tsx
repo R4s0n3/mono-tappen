@@ -4,6 +4,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import GameCards, { type GameCardsHandle } from "@/app/_components/game-cards";
 import { ModePicker } from "@/app/_components/mode-picker";
 
+import { LegalLinks } from "@/client/legal-links";
+
 import { useAccount } from "../account-session";
 import { api } from "../platform/api";
 import { PlayDock } from "./play-dock";
@@ -79,6 +81,7 @@ export function HomeScreen() {
           {account.signedIn ? "Account" : "Sign in"}
         </Link>
       </div>
+      <LegalLinks />
     </main>
   );
 }

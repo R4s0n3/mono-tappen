@@ -212,6 +212,8 @@ export function StageView({
           socket={socket}
           onAdvance={requestAdvance}
           onFaceDown={setFaceDown}
+          cardId={state.turn.cardId}
+          reportable={state.deckId !== null}
         />
       ) : (
         <p className="flex flex-1 items-center justify-center text-tappen-blue-300">

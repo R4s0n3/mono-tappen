@@ -33,6 +33,7 @@ const DECK_EMAIL = "admio@tappen.app";
 export const playableCardWhere = {
   nsfw: false,
   visible: "PUBLIC",
+  moderation: { not: "REMOVED" },
 };
 
 export function playerPublic(p) {

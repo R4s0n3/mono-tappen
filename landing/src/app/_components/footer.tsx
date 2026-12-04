@@ -143,6 +143,24 @@ export default function Footer() {
             </Link>
             <Link
               className="text-start underline underline-offset-4 transition duration-300 hover:text-tappen-blue-400"
+              href="/privacy"
+            >
+              privacy
+            </Link>
+            <Link
+              className="text-start underline underline-offset-4 transition duration-300 hover:text-tappen-blue-400"
+              href="/terms"
+            >
+              terms
+            </Link>
+            <Link
+              className="text-start underline underline-offset-4 transition duration-300 hover:text-tappen-blue-400"
+              href="/support"
+            >
+              support
+            </Link>
+            <Link
+              className="text-start underline underline-offset-4 transition duration-300 hover:text-tappen-blue-400"
               href="/legal#imprint"
             >
               imprint

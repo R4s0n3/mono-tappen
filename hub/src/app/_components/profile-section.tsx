@@ -1,9 +1,12 @@
 import { entitlementCopy } from "@/server/home/entitlement";
+import { env } from "@/env";
+import { isAdminEmail } from "@/server/moderation/admin";
 import { api } from "@/trpc/server";
 import UpdateMail from "./update-mail";
 import UpdateName from "./update-name";
 import Link from "next/link";
 import DeleteAccount from "./delete-account";
+import { LegalLinks } from "./legal-links";
 
 export async function ProfileSection() {
   const userData = await api.user.getData();
@@ -24,6 +27,12 @@ export async function ProfileSection() {
               name: userData?.name ?? "anonymous",
             }}
           />
+          {isAdminEmail(userData?.email, env.ADMIN_EMAILS) ? (
+            <Link href="/reports" className="underline">
+              Review reports
+            </Link>
+          ) : null}
+          <LegalLinks />
         </div>
         <div className="flex aspect-video size-full flex-1 flex-col justify-between gap-4 rounded bg-tappen-blue-900/20 p-4">
           <h5 className="text-2xl font-bold">Tappen Premium</h5>

@@ -56,6 +56,21 @@ const Navigation = () => {
           </a>
         </li>
         <li>
+          <Link href="/terms" className="text-tappen-blue-400 hover:underline">
+            Terms
+          </Link>
+        </li>
+        <li>
+          <Link href="/privacy" className="text-tappen-blue-400 hover:underline">
+            Privacy
+          </Link>
+        </li>
+        <li>
+          <Link href="/support" className="text-tappen-blue-400 hover:underline">
+            Support
+          </Link>
+        </li>
+        <li>
           <a href="#imprint" className="text-tappen-blue-400 hover:underline">
             Imprint
           </a>
@@ -117,6 +132,13 @@ export default async function Legal() {
 
         <main>
           <Section id="terms-of-service" title="Terms of Service">
+            <Paragraph>
+              The full terms are on the{" "}
+              <Link href="/terms" className="text-tappen-blue-400 hover:underline">
+                terms page
+              </Link>
+              .
+            </Paragraph>
             <Headline level={2}>1. Acceptance of Terms</Headline>
             <Paragraph>
               By accessing or using the Platform, you agree to be bound by these
@@ -159,18 +181,14 @@ export default async function Legal() {
           </Section>
 
           <Section id="privacy-policy" title="Privacy Policy">
-            <Headline level={2}>1. Information We Collect</Headline>
             <Paragraph>
-              We collect personal information such as your name, email address,
-              and usage data to improve our service.
+              The full privacy policy is on the{" "}
+              <Link href="/privacy" className="text-tappen-blue-400 hover:underline">
+                privacy page
+              </Link>
+              . We do not run ads or analytics.
             </Paragraph>
-
-            <Headline level={2}>2. How We Use Your Information</Headline>
-            <Paragraph>
-              Your information helps us enhance the platform, send updates, and
-              improve security.
-            </Paragraph>
-            <Headline level={2}>3. Tappen Home orders</Headline>
+            <Headline level={2}>1. Tappen Home orders</Headline>
             <Paragraph>
               When you preorder Tappen Home we store the email, name, shipping
               address, quantity, amount, and order status needed to take payment
@@ -252,15 +270,15 @@ export default async function Legal() {
                 <Headline level={3}>4. Moderation and Enforcement</Headline>
                 <Headline level={5}>Content Review:</Headline>
                 <Paragraph>
-                  Every card submission will be reviewed to ensure it aligns
-                  with these Submission Terms.
+                  We review reports of cards. A card with several reports is
+                  hidden from Discover until it is reviewed. Objectionable
+                  content is removed within 24 hours.
                   <br />
-                  <b>Removal of Violating Content:</b> Any card deemed
-                  inappropriate or violating these terms may be removed at our
-                  discretion.
+                  <b>Removal of Violating Content:</b> A card that breaks these
+                  terms can be removed.
                   <br />
-                  <b>User Accountability:</b> Repeated violations may lead to
-                  restrictions on your account or removal from the platform.
+                  <b>User Accountability:</b> Repeated violations can limit
+                  your account or remove it.
                 </Paragraph>
               </div>
             </div>

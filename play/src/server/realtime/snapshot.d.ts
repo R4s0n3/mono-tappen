@@ -43,4 +43,5 @@ export function getRoomCardPool(roomId: string): Promise<string[]>;
 export const playableCardWhere: {
   readonly nsfw: false;
   readonly visible: "PUBLIC";
+  readonly moderation: { readonly not: "REMOVED" };
 };

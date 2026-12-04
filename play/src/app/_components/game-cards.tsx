@@ -1,6 +1,7 @@
 'use client'
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ArrowPathRoundedSquareIcon, ChevronDoubleRightIcon } from "@heroicons/react/24/solid";
+import { HIDDEN_EVENT, hiddenCardIdsOnThisDevice } from "@/client/hidden-cards";
 import type { PlaySkin } from "@/shared/own-skin"
 import TappenCard from "./tappen-card/tappen-card";
 import TinderCard from "react-tinder-card";
@@ -34,17 +35,34 @@ export type GameCardsHandle = {
 
 function GameCards({ cards, controls = "overlay", playSkin = null }: GameCardsProps, ref: React.ForwardedRef<GameCardsHandle>) {
   const [gameOver, setGameOver] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [activeCard, setActiveCard] = useState(cards.length - 1);
   const swipeSettings = useTappenCardSwipeSettings();
+  const visibleCards = useMemo(
+    () => cards.filter((card) => !hiddenIds.includes(card.id)),
+    [cards, hiddenIds],
+  );
+  const allHidden = cards.length > 0 && visibleCards.length === 0;
+
+  useEffect(() => {
+    const sync = () => setHiddenIds(hiddenCardIdsOnThisDevice());
+    sync();
+    window.addEventListener(HIDDEN_EVENT, sync);
+    return () => window.removeEventListener(HIDDEN_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    setActiveCard((current) => Math.min(current, visibleCards.length - 1));
+  }, [visibleCards.length]);
 
   const currentIndexRef = useRef(activeCard);
 
   // Only recreate refs array when cards.length changes
   const childRefs = useMemo(() =>
-    Array(cards.length)
+    Array(visibleCards.length)
       .fill(0)
       .map(() => React.createRef<API>()),
-    [cards.length]
+    [visibleCards.length]
   );
 
   // Memoize this function to prevent unnecessary re-renders
@@ -53,15 +71,15 @@ function GameCards({ cards, controls = "overlay", playSkin = null }: GameCardsPr
     currentIndexRef.current = val;
   }, []);
 
-  const canGoBack = activeCard < cards.length - 1;
+  const canGoBack = activeCard < visibleCards.length - 1;
   const canSwipe = activeCard >= 0;
 
   // Check game over condition
   useEffect(() => {
-    if (activeCard === -1) {
+    if (activeCard === -1 && !allHidden) {
       setGameOver(true);
     }
-  }, [activeCard]);
+  }, [activeCard, allHidden]);
 
   // Memoize event handlers to prevent unnecessary re-renders
   const swiped = useCallback((_direction: string, _cardId: string, index: number) => {
@@ -77,10 +95,10 @@ function GameCards({ cards, controls = "overlay", playSkin = null }: GameCardsPr
   }, [childRefs]);
 
   const swipe = useCallback(async (dir: 'left' | 'right' | 'up' | 'down') => {
-    if (canSwipe && activeCard < cards.length) {
+    if (canSwipe && activeCard < visibleCards.length) {
       await childRefs[activeCard]?.current?.swipe(dir);
     }
-  }, [canSwipe, activeCard, cards.length, childRefs]);
+  }, [canSwipe, activeCard, visibleCards.length, childRefs]);
 
   const goBack = useCallback(async () => {
     if (!canGoBack) return;
@@ -134,10 +152,16 @@ function GameCards({ cards, controls = "overlay", playSkin = null }: GameCardsPr
       <div aria-hidden={controls === "external" ? true : undefined} className={controls === "external"
         ? "pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-2 text-center"
         : "p-2 flex flex-col justify-center items-center text-center"}>
-        <h2>Game Over?</h2>
-        <p>Refresh the page to shuffle your cards.</p>
+        {allHidden ? (
+          <p>These cards are hidden for you.</p>
+        ) : (
+          <>
+            <h2>Game Over?</h2>
+            <p>Refresh the page to shuffle your cards.</p>
+          </>
+        )}
       </div>
-      {cards.slice(
+      {visibleCards.slice(
         Math.max(0, activeCard - 1),  // Prevent negative start index
         activeCard + 2  // Show max 2 cards (current + 1 ahead)
       ).map((card, index) => {

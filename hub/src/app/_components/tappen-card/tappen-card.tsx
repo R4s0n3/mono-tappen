@@ -7,7 +7,7 @@ import { StarIcon, FireIcon, XMarkIcon } from "@heroicons/react/24/solid"
 import { StarIcon as StarIconOutline } from "@heroicons/react/24/outline"
 import { ArrowUpOnSquareIcon as ShareIcon, FlagIcon } from "@heroicons/react/24/outline"
 import Modal from "../modal"
-import { reasons } from "@/util/reasons"
+import { reportReasonLabels } from "@/util/reasons"
 
 type TappenCardProps = {
     card?: string,
@@ -177,16 +177,16 @@ const CardFooter = memo(function CardFooter(props: CardFooterProps) {
                         <span className="bg-tappen-purple-400 w-32 text-center p-2 rounded">{modalContent}</span>
                         {modalContent === "Report Card:" && (
                             <div className="flex w-full flex-col gap-2 p-2 bg-tappen-blue-500/80 rounded">
-                                {reasons.map((reason, idx) => (
+                                {reportReasonLabels.map((reason) => (
                                     <button 
                                         disabled={isReporting} 
                                         type="button"
-                                        id={reason} 
+                                        id={reason.id} 
                                         onClick={handleFlag} 
                                         className="p-2 rounded bg-tappen-purple-400 font-sans text-sm disabled:opacity-50 transition-opacity duration-300" 
-                                        key={idx}
+                                        key={reason.id}
                                     >
-                                        {reason}
+                                        {reason.label}
                                     </button>
                                 ))}
                                 <button 

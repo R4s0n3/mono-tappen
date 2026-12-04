@@ -14,7 +14,8 @@ export const cardRouter = createTRPCRouter({
       where:{
         author:{
           name: { equals: "Tappen", mode: "insensitive" }
-        }
+        },
+        moderation: { not: "REMOVED" },
       },
       select: {
         cardId: true,
