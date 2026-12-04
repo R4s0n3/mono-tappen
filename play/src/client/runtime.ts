@@ -20,8 +20,8 @@ export type TappenRuntime = {
   /** Website shows the flame. The iOS shell turns it off. */
   showNsfwBadge: boolean;
   /**
-   * Star, report, and "claim this night" need an account. The website keeps
-   * them. The iOS shell hides them until Sign in with Apple exists.
+   * Star and "claim this night" need an account. Reporting works for guests.
+   * The website keeps account actions on. The iOS shell turns them on after sign in.
    */
   accountActions: boolean;
   /** M2. Unset on the website, which keeps using the NextAuth cookie. */

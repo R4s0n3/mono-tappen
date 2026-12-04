@@ -18,6 +18,7 @@ import {
   SWIPE_THRESHOLD,
   type CardTransform,
 } from "@/shared/card-transform";
+import { HIDDEN_EVENT, hiddenCardIdsOnThisDevice } from "@/client/hidden-cards";
 import type { PlaySkin } from "@/shared/own-skin";
 import {
   CardSkinFrame,
@@ -29,6 +30,7 @@ import {
   CardFooterFrame,
   cardFooterLabelClass,
 } from "../tappen-card/card-face";
+import { ReportControl } from "../tappen-card/report-card";
 import type { CardSocket, RoomStatus } from "./types";
 
 const SEND_INTERVAL_MS = 32;
@@ -53,6 +55,9 @@ type LiveCardProps = {
   onAdvance: () => Promise<void>;
   /** True while the room is looking at the back. */
   onFaceDown?: (faceDown: boolean) => void;
+  /** Present on a host deck so a player can report the card. */
+  cardId?: string;
+  reportable?: boolean;
 };
 
 type DisplayPose = {
@@ -107,10 +112,12 @@ export const LiveCard = forwardRef<LiveCardHandle, LiveCardProps>(
       playerId,
       intro,
       socket,
-      onAdvance,
-      onFaceDown,
-    },
-    ref,
+    onAdvance,
+    onFaceDown,
+    cardId,
+    reportable = false,
+  },
+  ref,
   ) {
     const areaRef = useRef<HTMLDivElement>(null);
     const cardRef = useRef<HTMLDivElement>(null);
@@ -119,8 +126,17 @@ export const LiveCard = forwardRef<LiveCardHandle, LiveCardProps>(
     const resolvedSkin = useResolvedCardSkin(skinId, undefined, playSkin);
     const [holding, setHolding] = useState(false);
     const [heldByName, setHeldByName] = useState<string | null>(null);
+    const [hidden, setHidden] = useState(false);
     const opening = socket.getTransform();
     const [faceDown, setFaceDown] = useState(opening.flipped);
+    const shownContent = hidden ? "Hidden for you." : content;
+
+    useEffect(() => {
+      const sync = () => setHidden(Boolean(cardId && hiddenCardIdsOnThisDevice().includes(cardId)));
+      sync();
+      window.addEventListener(HIDDEN_EVENT, sync);
+      return () => window.removeEventListener(HIDDEN_EVENT, sync);
+    }, [cardId]);
 
     const socketRef = useRef(socket);
     socketRef.current = socket;
@@ -621,8 +637,9 @@ export const LiveCard = forwardRef<LiveCardHandle, LiveCardProps>(
                 <CardSkinFrame resolved={resolvedSkin}>
                   <div className="flex h-full min-h-0 flex-col">
                     <CardFace
+                      id={cardId}
                       className="min-h-0 w-full flex-1"
-                      content={content}
+                      content={shownContent}
                       footer={
                         <CardFooterFrame
                           label={
@@ -631,7 +648,11 @@ export const LiveCard = forwardRef<LiveCardHandle, LiveCardProps>(
                             </p>
                           }
                           actions={
-                            <span aria-hidden className="block h-8 w-0" />
+                            reportable && cardId ? (
+                              <ReportControl cardId={cardId} />
+                            ) : (
+                              <span aria-hidden className="block h-8 w-0" />
+                            )
                           }
                         />
                       }

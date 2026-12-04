@@ -6,6 +6,7 @@ import { ModePicker } from "./_components/mode-picker";
 import Image from "next/image";
 import Link from "next/link";
 import GameCards from "./_components/game-cards";
+import { LegalLinks } from "@/client/legal-links";
 
 
 export default async function Home({ searchParams }: { searchParams: { mode: string, uid: string, did: string, tid: string, game: string } }) {
@@ -40,6 +41,7 @@ export default async function Home({ searchParams }: { searchParams: { mode: str
         </div>
         <span className="text-xs uppercase">join</span>
         <Link href="https://hub.tappen.app" className="text-sm font-bold z-50">Tappen Hub</Link>
+        <LegalLinks />
       </footer>
     </main>
   );

@@ -87,9 +87,13 @@ model Card {
 
   health Int @default(1000000)
 
+  /// CLEAR stays public. HIDDEN is off Discover until a moderator reviews reports. REMOVED stays out of public play.
+  moderation CardModeration @default(CLEAR)
+
   decks   Deck[] @relation("CardToDeck")
   likedBy User[] @relation("CardLikesToUser")
   turns   Turn[]
+  reports CardReport[]
 
   @@index([authorId])
   @@index([skinId])
@@ -267,6 +271,9 @@ model User {
   redeemedBoxCodes HomeBoxCode[]
   ownSkins         OwnSkin[]
   ownSkinEquip     OwnSkinEquip?
+  /// Set when this account accepts the Terms before publishing a public card.
+  termsAcceptedAt  DateTime?
+  reports          CardReport[]
 }
 
 model Subscription {
@@ -447,4 +454,38 @@ model OwnSkinEquip {
   skinId    String   @unique
   skin      OwnSkin  @relation(fields: [skinId], references: [id], onDelete: Cascade)
   updatedAt DateTime @updatedAt
+}
+
+enum CardModeration {
+  CLEAR
+  HIDDEN
+  REMOVED
+}
+
+enum CardReportStatus {
+  OPEN
+  DISMISSED
+  REMOVED
+}
+
+/// A report of one card. Guests leave userId empty and may send a device id.
+/// ipHash is an HMAC of the client address. The address itself is not stored.
+model CardReport {
+  id         String           @id @default(cuid())
+  cardId     String
+  card       Card             @relation(fields: [cardId], references: [cardId], onDelete: Cascade)
+  reason     String
+  userId     String?
+  user       User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  deviceId   String?
+  ipHash     String?
+  status     CardReportStatus @default(OPEN)
+  createdAt  DateTime         @default(now())
+  resolvedAt DateTime?
+
+  @@index([cardId, status])
+  @@index([ipHash, createdAt])
+  @@index([deviceId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

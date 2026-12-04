@@ -7,6 +7,7 @@ import { EyeIcon, LockClosedIcon, UserGroupIcon } from '@heroicons/react/24/soli
 import { Fader } from './fader'
 import { SkinPicker } from './skin-picker'
 import { useRouter } from 'next/navigation'
+import { LegalLinks } from './legal-links'
 
 export type SkinItem = {
   id:string
@@ -103,6 +104,8 @@ const handleVisibility = (id: 'public' | 'shared' | 'private'): VisibilityState 
   const tagNames = props.tags
 
   const [visibilityState, setVisibilityState] = useState<VisibilityState>(defaultVisibility)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [formError, setFormError] = useState("")
 
  
 
@@ -203,6 +206,12 @@ const handleVisibility = (id: 'public' | 'shared' | 'private'): VisibilityState 
   
   async function handleSubmitCardForm(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (pickedPrivacyOption === "PUBLIC" && !acceptedTerms) {
+      setFormError("Accept the Terms before publishing this card.")
+      return
+    }
+    setFormError("")
+    const terms = pickedPrivacyOption === "PUBLIC" ? acceptedTerms : false
     try {
       props.isUpdateMode ?
       await updateCard.mutateAsync({
@@ -211,7 +220,8 @@ const handleVisibility = (id: 'public' | 'shared' | 'private'): VisibilityState 
         tags: selectedTags.map(t => t.toLocaleLowerCase()),
         nsfw: isAdultContent,
         visible: pickedPrivacyOption,
-        skin: pickedSkin
+        skin: pickedSkin,
+        acceptedTerms: terms,
       })
       :
       await createCard.mutateAsync({
@@ -219,7 +229,8 @@ const handleVisibility = (id: 'public' | 'shared' | 'private'): VisibilityState 
         tags: selectedTags.map(t => t.toLocaleLowerCase()),
         nsfw: isAdultContent,
         visible: pickedPrivacyOption,
-        skin: pickedSkin
+        skin: pickedSkin,
+        acceptedTerms: terms,
       })
     } catch (error) {
       console.error(`Error ${props.isUpdateMode ? "updating" : "creating"} card: `, error)
@@ -258,6 +269,7 @@ const handleVisibility = (id: 'public' | 'shared' | 'private'): VisibilityState 
           </div>
           <span className='text-tappen-purple-400 font-mono mt-2 flex gap-2'>{content.length} / 69</span>
         </div>
+        {formError ? <p className="w-full px-4 text-sm text-tappen-sunset-300">{formError}</p> : null}
       </div>
     </form>
     <div className=" p-4 lg:p-8 pb-12 flex flex-col items-center gap-8 w-full overflow-y-auto">
@@ -342,6 +354,21 @@ const handleVisibility = (id: 'public' | 'shared' | 'private'): VisibilityState 
                     <option.icon className='w-5 h-5' /> {option.label}
                   </button>
                 ))}
+                {visibilityState.public ? (
+                  <label className="flex items-start gap-3 text-left text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-5"
+                      checked={acceptedTerms}
+                      onChange={(event) => {
+                        setAcceptedTerms(event.target.checked)
+                        if (event.target.checked) setFormError("")
+                      }}
+                    />
+                    <span>I accept the Terms. There is zero tolerance for objectionable content.</span>
+                  </label>
+                ) : null}
+                <LegalLinks className="justify-start" />
               </div>
             </div>
           </div>

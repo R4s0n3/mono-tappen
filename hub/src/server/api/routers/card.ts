@@ -7,7 +7,8 @@ import {
 } from "@/server/api/trpc";
 import { env } from "@/env";
 import { cardSkinToSave } from "@/shared/catalog-skin";
-import { calculateDamage } from "@/util/functions";
+import { fileCardReport } from "@/server/moderation/record";
+import { TRPCError } from "@trpc/server";
 
 async function resolveCardSkinId(
   database: PrismaClient,
@@ -57,6 +58,7 @@ export const cardRouter = createTRPCRouter({
         },
         nsfw: false,
         visible: "PUBLIC",
+        moderation: { not: "REMOVED" },
         health: { gte: 700000 },
       },
       include: {
@@ -98,6 +100,7 @@ export const cardRouter = createTRPCRouter({
       where: {
         visible: "PUBLIC",
         nsfw: false,
+        moderation: "CLEAR",
       },
       skip: randomSkip,
     });
@@ -170,20 +173,17 @@ export const cardRouter = createTRPCRouter({
     .input(
       z.object({
         reason: z.string(),
-        cardId: z.string(),
+        cardId: z.string().min(1).max(64),
+        deviceId: z.string().min(8).max(64).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { cardId, reason } = input;
-      return ctx.db.card.update({
-        where: {
-          cardId,
-        },
-        data: {
-          health: {
-            decrement: calculateDamage(reason),
-          },
-        },
+      return fileCardReport(ctx.db, {
+        reason: input.reason,
+        cardId: input.cardId,
+        userId: ctx.session.user.id,
+        deviceId: input.deviceId,
+        headers: ctx.headers,
       });
     }),
   toggleStarred: protectedProcedure
@@ -336,10 +336,23 @@ export const cardRouter = createTRPCRouter({
         nsfw: z.boolean(),
         skin: z.string(),
         visible: z.enum(["PUBLIC", "PRIVATE", "SHARED"]),
+        acceptedTerms: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { content, tags, visible, nsfw, skin } = input;
+      const { content, tags, visible, nsfw, skin, acceptedTerms } = input;
+      if (visible === "PUBLIC" && acceptedTerms !== true) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Accept the Terms before publishing this card.",
+        });
+      }
+      if (acceptedTerms === true) {
+        await ctx.db.user.updateMany({
+          where: { id: ctx.session.user.id, termsAcceptedAt: null },
+          data: { termsAcceptedAt: new Date() },
+        });
+      }
 
       const existingTags = await ctx.db.tag.findMany({});
 
@@ -390,11 +403,24 @@ export const cardRouter = createTRPCRouter({
         nsfw: z.boolean(),
         skin: z.string(),
         visible: z.enum(["PUBLIC", "PRIVATE", "SHARED"]),
+        acceptedTerms: z.boolean().optional(),
         id: z.string(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { content, tags, visible, nsfw, skin, id } = input;
+      const { content, tags, visible, nsfw, skin, id, acceptedTerms } = input;
+      if (visible === "PUBLIC" && acceptedTerms !== true) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Accept the Terms before publishing this card.",
+        });
+      }
+      if (acceptedTerms === true) {
+        await ctx.db.user.updateMany({
+          where: { id: ctx.session.user.id, termsAcceptedAt: null },
+          data: { termsAcceptedAt: new Date() },
+        });
+      }
 
       const existingCard = await ctx.db.card.findUnique({
         where: {

@@ -5,11 +5,11 @@ import { getRuntime } from "@/client/runtime"
 import { api } from "@/trpc/react"
 import CardSkin, { type CardSkinItem } from "./_elements/card-skin"
 import type { PlaySkin } from "@/shared/own-skin"
-import { StarIcon, FireIcon, XMarkIcon } from "@heroicons/react/24/solid"
+import { StarIcon, FireIcon } from "@heroicons/react/24/solid"
 import { StarIcon as StarIconOutline } from "@heroicons/react/24/outline"
-import { ArrowUpOnSquareIcon as ShareIcon, FlagIcon } from "@heroicons/react/24/outline"
+import { ArrowUpOnSquareIcon as ShareIcon } from "@heroicons/react/24/outline"
 import Modal from "../modal"
-import { reasons } from "@/util/reasons"
+import { ReportControl } from "./report-card"
 import { CardFace, CardFooterFrame, cardFooterLabelClass } from "./card-face"
 
 type TappenCardProps = {
@@ -70,14 +70,7 @@ const CardFooter = memo(function CardFooter(props: CardFooterProps) {
     setIsLiked(liked)
   }, [liked])
 
-  const { mutateAsync: makeReport, isPending: isReporting } = api.card.reportCard.useMutation({
-    onSuccess: () => {
-      setModalContent("REPORTED")
-      setTimeout(() => {
-        setModalContent(null)
-      }, 1500)
-    }
-  })
+  const canReport = card.length > 0 && card !== "default"
 
   // Compute icons once based on component state
   const shareUrl = cardShareUrl(card)
@@ -101,11 +94,6 @@ const CardFooter = memo(function CardFooter(props: CardFooterProps) {
       svg: FireIcon,
       name: "nsfw",
       display: nsfw && getRuntime().showNsfwBadge
-    },
-    {
-      svg: FlagIcon,
-      name: "flag",
-      display: accountActions
     },
   ];
 
@@ -148,25 +136,8 @@ const CardFooter = memo(function CardFooter(props: CardFooterProps) {
       } catch (error) {
         console.error("Error toggling star:", error);
       }
-    } else if (pressedId === "flag") {
-      setModalContent("Report Card:")
     }
   }, [card, shareUrl, toggleStarred])
-
-  // Memoize flag handler
-  const handleFlag = useCallback(async (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    const daReason = event.currentTarget.id
-    try {
-      await makeReport({ reason: daReason, cardId: card })
-    } catch (error) {
-      console.error("Error reporting card:", error);
-    }
-  }, [card, makeReport])
-
-  // Memoize closing the modal
-  const closeModal = useCallback(() => setModalContent(null), [])
 
   return (
     <>
@@ -174,48 +145,30 @@ const CardFooter = memo(function CardFooter(props: CardFooterProps) {
         <span className="top-0 p-4 pb-16 left-0 flex flex-col gap-2 justify-center items-end absolute size-full z-50">
           <div className="w-full flex justify-center items-center flex-col gap-2 text-tappen-blue-50">
             <span className="bg-tappen-purple-400 text-center p-2 rounded">{modalContent}</span>
-            {modalContent === "Report Card:" && (
-              <div className="flex w-full flex-col gap-2 p-2 bg-tappen-blue-500/80 rounded">
-                {reasons.map((reason, idx) => (
-                  <button
-                    disabled={isReporting}
-                    type="button"
-                    id={reason}
-                    onClick={handleFlag}
-                    className="p-2 rounded bg-tappen-purple-400 font-sans text-sm disabled:opacity-50 transition-opacity duration-300"
-                    key={idx}
-                  >
-                    {reason}
-                  </button>
-                ))}
-                <button
-                  className="flex justify-center items-center w-full text-center p-2"
-                  type="button"
-                  onClick={closeModal}
-                >
-                  <XMarkIcon className="size-8" />
-                </button>
-              </div>
-            )}
           </div>
         </span>
       </Modal>
       <CardFooterFrame
         label={authorTag ? <p className={cardFooterLabelClass}>@{authorTag}</p> : null}
-        actions={icons.map((icon, idx) =>
-          icon.display && (
-            <button
-              disabled={isReporting || isLiking}
-              id={`${icon.name}`}
-              type="button"
-              onClick={handleButtonClicked}
-              key={idx}
-              className="p-1 min-w-[2rem] flex justify-center items-center disabled:opacity-10"
-            >
-              <icon.svg className="size-6 text-tappen-blue-500" />
-            </button>
-          )
-        )}
+        actions={
+          <>
+            {icons.map((icon, idx) =>
+              icon.display && (
+                <button
+                  disabled={isLiking}
+                  id={`${icon.name}`}
+                  type="button"
+                  onClick={handleButtonClicked}
+                  key={idx}
+                  className="p-1 min-w-[2rem] flex justify-center items-center disabled:opacity-10"
+                >
+                  <icon.svg className="size-6 text-tappen-blue-500" />
+                </button>
+              )
+            )}
+            {canReport ? <ReportControl cardId={card} /> : null}
+          </>
+        }
       />
     </>
   )

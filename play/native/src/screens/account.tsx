@@ -5,6 +5,8 @@ import { api } from "../platform/api";
 import { useAccount } from "../account-session";
 import { AccountPremiumNote } from "@/app/_components/premium-teaser";
 
+import { LegalLinks } from "@/client/legal-links";
+
 import { SignInWithAppleButton } from "./apple-button";
 import { PremiumPanel } from "./premium";
 
@@ -85,6 +87,7 @@ export function AccountScreen() {
       <Link to="/skins" className="inline-flex min-h-11 items-center font-sans text-sm font-semibold text-tappen-blue-200">
         Skins
       </Link>
+      <LegalLinks />
       <Link to="/" className="inline-flex min-h-11 items-center font-sans text-sm font-semibold text-tappen-blue-200">
         Back home
       </Link>
