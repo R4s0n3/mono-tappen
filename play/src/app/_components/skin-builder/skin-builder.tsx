@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
 
 import { PremiumTeaser, usePremiumTeaserSession } from "@/app/_components/premium-teaser";
@@ -11,6 +11,7 @@ import {
 } from "@/app/_components/tappen-card/_elements/card-skin";
 import { getRuntime } from "@/client/runtime";
 import { api } from "@/trpc/react";
+import { OKLCH_CHROMA_MAX, hexToOklch, oklchSliderTrack, oklchToHex } from "@/shared/oklch";
 import { ownSkinCatalog, ownSkinCopy, type OwnSkinConfig, type PlaySkin } from "@/shared/own-skin";
 import { iosPremiumPath, premiumTeaserMessage, premiumTeaserVisible, skinBuilderTeaserSpot } from "@/shared/premium-teaser";
 import {
@@ -21,7 +22,6 @@ import {
   canCreateOwnSkin,
   canMutateSkins,
   cardBackInputForOwnSkin,
-  channelsToHex,
   choiceLabel,
   defaultOwnSkinDraft,
   completeSkinHex,
@@ -30,7 +30,6 @@ import {
   draftFromPlaySkin,
   draftMatchesPlaySkin,
   expandSkinHex,
-  hexChannels,
   patternChoices,
   previewOwnSkin,
   readSkinName,
@@ -125,13 +124,103 @@ function LiveCard({ playSkin, face }: { playSkin: PlaySkin; face: "front" | "bac
   );
 }
 
+function HueChromaArea({
+  lightness,
+  chroma,
+  hue,
+  thumb,
+  onPick,
+}: {
+  lightness: number;
+  chroma: number;
+  hue: number;
+  thumb: string;
+  onPick: (chroma: number, hue: number) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    const width = 360;
+    const height = 160;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const columns = 90;
+    const rows = 40;
+    const cellWidth = width / columns;
+    const cellHeight = height / rows;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const nextHue = ((column + 0.5) / columns) * 360;
+        const nextChroma = ((rows-row-0.5) / rows) * OKLCH_CHROMA_MAX;
+        context.fillStyle = oklchToHex(lightness, nextChroma, nextHue);
+        context.fillRect(column * cellWidth, row * cellHeight, cellWidth + 0.6, cellHeight + 0.6);
+      }
+    }
+  }, [lightness]);
+
+  function pick(event: PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (event.clientX-rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (event.clientY-rect.top) / rect.height));
+    onPick((1-y) * OKLCH_CHROMA_MAX, x * 360);
+  }
+
+  const chromaShare = Math.min(1, Math.max(0, chroma / OKLCH_CHROMA_MAX));
+
+  return (
+    <div
+      className="skin-chroma-area relative w-full overflow-hidden rounded-2xl ring-1 ring-inset ring-tappen-blue-300/40"
+      role="group"
+      aria-label={`${skinBuilderCopy.hue} ${skinBuilderCopy.chroma}`}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        pick(event);
+      }}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        pick(event);
+      }}
+    >
+      <canvas ref={canvasRef} className="h-full w-full" />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-tappen-blue-50 shadow-md"
+        style={{ left: `${((hue / 360) * 100).toFixed(2)}%`, top: `${((1-chromaShare) * 100).toFixed(2)}%`, backgroundColor: thumb }}
+      />
+    </div>
+  );
+}
+
 function ColorField({ color, onColor }: { color: string; onColor: (hex: string) => void }) {
-  const channels = hexChannels(color);
+  const parsed = hexToOklch(color);
   const [hexText, setHexText] = useState(color.toUpperCase());
+  const [intent, setIntent] = useState(parsed);
+  const hexRef = useRef(color.toLowerCase());
+  const intentRef = useRef(parsed);
 
   useEffect(() => {
     setHexText(color.toUpperCase());
+    const nextHex = color.toLowerCase();
+    if (nextHex === hexRef.current) return;
+    hexRef.current = nextHex;
+    const next = hexToOklch(color);
+    const held = { l: next.l, c: next.c, h: next.c > 0.004 ? next.h : intentRef.current.h };
+    intentRef.current = held;
+    setIntent(held);
   }, [color]);
+
+  function paint(next: { l: number; c: number; h: number }) {
+    const hex = oklchToHex(next.l, next.c, next.h);
+    hexRef.current = hex;
+    intentRef.current = next;
+    setIntent(next);
+    onColor(hex);
+  }
 
   function finishHex(raw: string) {
     const next = expandSkinHex(raw);
@@ -140,14 +229,51 @@ function ColorField({ color, onColor }: { color: string; onColor: (hex: string) 
   }
 
   const sliders = [
-    { key: "r" as const, label: skinBuilderCopy.red },
-    { key: "g" as const, label: skinBuilderCopy.green },
-    { key: "b" as const, label: skinBuilderCopy.blue },
+    {
+      key: "l",
+      label: skinBuilderCopy.lightness,
+      min: 0,
+      max: 100,
+      step: 1,
+      value: intent.l * 100,
+      display: String(Math.round(intent.l * 100)),
+      track: oklchSliderTrack("l", intent.l, intent.c, intent.h),
+      apply: (value: number) => paint({ ...intentRef.current, l: value / 100 }),
+    },
+    {
+      key: "c",
+      label: skinBuilderCopy.chroma,
+      min: 0,
+      max: OKLCH_CHROMA_MAX,
+      step: 0.001,
+      value: intent.c,
+      display: intent.c.toFixed(2),
+      track: oklchSliderTrack("c", intent.l, intent.c, intent.h),
+      apply: (value: number) => paint({ ...intentRef.current, c: value }),
+    },
+    {
+      key: "h",
+      label: skinBuilderCopy.hue,
+      min: 0,
+      max: 360,
+      step: 1,
+      value: intent.h,
+      display: String(Math.round(intent.h)),
+      track: oklchSliderTrack("h", intent.l, intent.c, intent.h),
+      apply: (value: number) => paint({ ...intentRef.current, h: value }),
+    },
   ];
 
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className={legendClass}>{skinBuilderCopy.color}</legend>
+      <HueChromaArea
+        lightness={intent.l}
+        chroma={intent.c}
+        hue={intent.h}
+        thumb={color}
+        onPick={(chroma, hue) => paint({ l: intentRef.current.l, c: chroma, h: hue })}
+      />
       <div className="flex items-center gap-3">
         <label className="relative size-14 shrink-0 cursor-pointer overflow-hidden rounded-full ring-2 ring-tappen-blue-50/70 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-tappen-sunset-400">
           <span className="sr-only">{skinBuilderCopy.color}</span>
@@ -183,21 +309,18 @@ function ColorField({ color, onColor }: { color: string; onColor: (hex: string) 
         <label key={slider.key} className="flex flex-col gap-1">
           <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-tappen-blue-200">
             <span>{slider.label}</span>
-            <span className="font-mono tabular-nums">{channels[slider.key]}</span>
+            <span className="font-mono tabular-nums">{slider.display}</span>
           </span>
           <input
             type="range"
-            min={0}
-            max={255}
-            step={1}
-            value={channels[slider.key]}
+            min={slider.min}
+            max={slider.max}
+            step={slider.step}
+            value={slider.value}
             aria-label={slider.label}
-            onChange={(event) => {
-              const next = { ...channels, [slider.key]: Number(event.target.value) };
-              onColor(channelsToHex(next.r, next.g, next.b));
-            }}
+            onChange={(event) => slider.apply(Number(event.target.value))}
             className="skin-color-slider h-11 w-full cursor-pointer"
-            style={{ accentColor: color }}
+            style={{ "--skin-track": slider.track, "--skin-thumb": color } as CSSProperties}
           />
         </label>
       ))}

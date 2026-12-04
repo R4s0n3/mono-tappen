@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { hexToOklch } from "../../shared/oklch.js";
 import { describeEntitlement } from "../home/entitlement";
 import {
   OWN_SKIN_LIMIT,
@@ -217,6 +218,13 @@ describe("own skin config", () => {
     assert.ok(overlay.opacity <= 0.55);
     assert.ok(overlay.opacity >= 0.35);
     assert.match(overlay.backgroundImage, new RegExp(skin.patternColor.replace("#", "\\#")));
+    const base = hexToOklch(skin.background.colors.primary);
+    const tone = hexToOklch(skin.patternColor);
+    const hueGap = Math.abs(base.h - tone.h) % 360;
+    assert.ok(Math.min(hueGap, 360 - hueGap) < 2);
+    assert.ok(Math.abs(base.l - tone.l) > 0.04);
+    assert.ok(Math.abs(base.l - tone.l) < 0.16);
+    assert.ok(tone.c <= base.c + 0.005);
     assert.doesNotMatch(overlay.backgroundImage, /url\s*\(|:\/\//i);
 
     const washed = renderOwnSkin(

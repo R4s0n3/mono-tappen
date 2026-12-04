@@ -18,6 +18,7 @@
  * second tone and the pattern tone from that color. Callers never supply
  * CSS or URLs.
  */
+import { hexToOklch, oklchToHex } from "./oklch.js";
 
 export const OWN_SKIN_VERSION = 1;
 export const OWN_SKIN_FREE_VERSION = 2;
@@ -315,18 +316,6 @@ function contrast(a, b) {
 }
 
 /**
- * @param {string} from
- * @param {string} to
- * @param {number} amount
- */
-function mixHex(from, to, amount) {
-  const a = hexChannels(from);
-  const b = hexChannels(to);
-  const t = Math.max(0, Math.min(1, amount));
-  return channelsToHex(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
-}
-
-/**
  * @param {string} ink
  * @param {string[]} fills
  */
@@ -375,20 +364,31 @@ export function readableFontColor(fills, preferred) {
 }
 
 /**
- * A few points toward white or black. Close enough to read as one color.
+ * Same hue, a small step in lightness, a little less chroma.
  * @param {string} hex
+ * @param {number} lightnessShift
+ * @param {number} chromaDrop
  */
-function gentleSecondary(hex) {
-  const target = luma(hex) > 0.62 ? "#000000" : "#ffffff";
-  return mixHex(hex, target, 0.42);
+function toneOnTone(hex, lightnessShift, chromaDrop) {
+  const { l, c, h } = hexToOklch(hex);
+  const shift = l > 0.6 ? -Math.abs(lightnessShift) : Math.abs(lightnessShift);
+  return oklchToHex(l + shift, Math.max(0, c - chromaDrop), h);
 }
 
 /**
+ * Second tone for a linear or radial fill. Still one hue.
+ * @param {string} hex
+ */
+function gentleSecondary(hex) {
+  return toneOnTone(hex, 0.1, 0.02);
+}
+
+/**
+ * Quiet mark for dots, lines, grain, and the wash. Front of the card only.
  * @param {string} hex
  */
 function patternTone(hex) {
-  const target = luma(hex) > 0.45 ? "#000000" : "#ffffff";
-  return mixHex(hex, target, 0.4);
+  return toneOnTone(hex, 0.12, 0.03);
 }
 
 /**
@@ -705,7 +705,7 @@ function legacyOverlay(pattern, color) {
 function quietOverlay(pattern, color) {
   if (pattern === "speck") {
     return {
-      backgroundImage: `radial-gradient(circle, ${color} 0.8px, transparent 0.95px)`,
+      backgroundImage: `radial-gradient(circle, ${color} 1.15px, transparent 1.35px)`,
       backgroundSize: "16px 16px",
       backgroundPosition: "0 0",
       opacity: 0.5,

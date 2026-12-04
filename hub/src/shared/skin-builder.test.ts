@@ -183,6 +183,7 @@ describe("skin builder drafts", () => {
   it("keeps the helper and the card back identical in hub and play", () => {
     const pairs: Array<[string, string]> = [
       ["play/src/shared/skin-builder.js", "hub/src/shared/skin-builder.js"],
+      ["play/src/shared/oklch.js", "hub/src/shared/oklch.js"],
       ["play/src/shared/card-back.ts", "hub/src/shared/card-back.ts"],
       ["play/src/app/_components/tappen-card/card-back.tsx", "hub/src/app/_components/tappen-card/card-back.tsx"],
       ["play/src/app/_components/tappen-card/mark.tsx", "hub/src/app/_components/tappen-card/mark.tsx"],
@@ -207,6 +208,8 @@ describe("skin builder drafts", () => {
     }
     assert.match(playUi, /type="color"/);
     assert.match(playUi, /type="range"/);
+    assert.match(playUi, /oklchSliderTrack/);
+    assert.doesNotMatch(playUi, /skinBuilderCopy\.red/);
     assert.match(playUi, /completeSkinHex\(event\.target\.value\)/);
     assert.match(playUi, /expandSkinHex\(raw\)/);
     assert.match(playUi, /patternChoices\(draft\)/);
