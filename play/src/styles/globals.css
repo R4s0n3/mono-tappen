@@ -7,6 +7,13 @@ body {
     background-color: #1d1f2f;
 }
 
+:root {
+    /* iOS 26 draws a progressive blur over page content under the status bar
+       that reaches ~2.3rem past the safe-area inset. Top-pinned content starts
+       below it. The min() term is 0 without an inset (desktop, Android). */
+    --safe-top-clear: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top) * 100, 2.75rem));
+}
+
 @import url('./skin/font/colors.css');
 
 @keyframes liquidBorder {
@@ -187,7 +194,7 @@ body {
     max-height: 100dvh;
     overflow: hidden;
     overscroll-behavior: none;
-    --skin-safe-top: max(0.5rem, env(safe-area-inset-top));
+    --skin-safe-top: max(0.5rem, var(--safe-top-clear));
     --skin-safe-right: max(0.75rem, env(safe-area-inset-right));
     --skin-safe-bottom: max(0.5rem, env(safe-area-inset-bottom));
     --skin-safe-left: max(0.75rem, env(safe-area-inset-left));

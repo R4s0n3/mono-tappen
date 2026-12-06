@@ -23,8 +23,17 @@ describe("native play dock", () => {
   it("moves native card controls into a safe-area dock", () => {
     assert.match(home, /controls="external"/);
     assert.match(home, /env\(safe-area-inset-bottom\)/);
-    assert.match(home, /env\(safe-area-inset-top\)/);
+    assert.match(home, /pt-\[max\(1rem,var\(--safe-top-clear\)\)\]/);
     assert.match(dock, /min-h-11/);
+  });
+
+  it("keeps top-pinned content below the iOS status bar blur", () => {
+    const globals = fs.readFileSync(path.join(playRoot, "src/styles/globals.css"), "utf8");
+    assert.match(globals, /--safe-top-clear: calc\(env\(safe-area-inset-top\) \+ min\(/);
+    assert.match(webHome, /pt-\[max\(3rem,var\(--safe-top-clear\)\)\]/);
+  });
+
+  it("keeps the dock actions", () => {
     assert.match(dock, /min-h-12/);
     assert.match(dock, /aria-label="Previous card"/);
     assert.match(dock, /aria-label="Next card"/);
