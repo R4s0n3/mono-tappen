@@ -11,7 +11,7 @@ import { SignInWithAppleButton } from "./apple-button";
 import { PremiumPanel } from "./premium";
 
 const shell =
-  "flex min-h-dvh flex-col items-center gap-6 bg-gradient-to-b from-tappen-blue-500 to-tappen-blue-700 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-[max(1rem,env(safe-area-inset-top))] text-center text-tappen-blue-100";
+  "flex min-h-dvh flex-col items-center gap-6 bg-gradient-to-b from-tappen-blue-500 to-tappen-blue-700 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-[max(1rem,var(--safe-top-clear))] text-center text-tappen-blue-100";
 
 export function AccountScreen() {
   const account = useAccount();

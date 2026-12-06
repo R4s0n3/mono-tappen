@@ -41,7 +41,7 @@
   height: min(
     27.6rem,
     calc(
-      100vh - max(1rem, env(safe-area-inset-top, 0px)) - env(safe-area-inset-bottom, 0px) - 16rem
+      100vh - max(1rem, var(--safe-top-clear)) - env(safe-area-inset-bottom, 0px) - 16rem
     )
   );
   aspect-ratio: 5 / 6.9;

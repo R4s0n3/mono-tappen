@@ -181,7 +181,7 @@ export function StageView({
   // ACTIVE. The host can skip. Anyone in the room can drag the card.
   return (
     <div className="flex h-dvh flex-col overflow-hidden overscroll-none bg-gradient-to-b from-tappen-blue-500 to-tappen-blue-700 text-tappen-blue-100">
-      <div className="grid w-full shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pb-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1.25rem,env(safe-area-inset-top))]">
+      <div className="grid w-full shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pb-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1.25rem,var(--safe-top-clear))]">
         <RoomCodePill code={state.code} />
         <div className="flex min-w-0 justify-center px-1">
           <span className="max-w-full truncate rounded-full bg-tappen-blue-800 px-4 py-1.5 text-sm font-bold text-tappen-sunset-300">

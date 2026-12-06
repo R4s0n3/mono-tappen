@@ -38,7 +38,7 @@ export function HomeScreen() {
   const deckReady = Boolean(hasGameMode && cards.data);
 
   return (
-    <main className="relative z-0 flex min-h-dvh flex-col items-center gap-3 overflow-hidden bg-gradient-to-b from-tappen-blue-500 to-tappen-blue-700 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(env(safe-area-inset-bottom)+0.75rem)] text-tappen-blue-200">
+    <main className="relative z-0 flex min-h-dvh flex-col items-center gap-3 overflow-hidden bg-gradient-to-b from-tappen-blue-500 to-tappen-blue-700 px-5 pt-[max(1rem,var(--safe-top-clear))] pb-[calc(env(safe-area-inset-bottom)+0.75rem)] text-tappen-blue-200">
       <img className="h-8 w-8 shrink-0" width={69} height={69} alt="tappen-app-logo" src="/logo.svg" />
       <div className="relative flex min-h-0 w-full max-w-xl flex-1 flex-col items-center justify-center">
         {hasGameMode && (cards.isPending || waitingForSkin) ? (
