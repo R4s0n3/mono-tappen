@@ -1,21 +1,40 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import {
   createTRPCRouter,
   protectedProcedure
 } from "@/server/api/trpc";
+import { deckCopy, isPremiumStatus, planDeckWrite, uniqueCardIds, viewerCanReadCard } from "@/shared/decks";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+
+async function lockUser(db: Db, userId: string) {
+  await db.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+}
+
+async function premiumActive(db: Db, userId: string) {
+  const row = await db.subscription.findUnique({
+    where: { userId },
+    select: { status: true },
+  });
+  return isPremiumStatus(row?.status ?? null);
+}
 
 export const deckRouter = createTRPCRouter({
   getById: protectedProcedure
   .input(z.string())
-  .query(({ctx, input}) => {
+  .query(async ({ctx, input}) => {
     const {db, session} = ctx
 
     if(!session.user) return null
 
-    return db.deck.findFirst({
+    const deck = await db.deck.findFirst({
       where:{
-        id: input
+        id: input,
+        creatorId: session.user.id,
+        deletedAt: null,
       },
       include:{
         cards:{
@@ -34,6 +53,15 @@ export const deckRouter = createTRPCRouter({
         }
       }
     })
+    if (!deck) return null
+    return {
+      ...deck,
+      cards: deck.cards.map((card) =>
+        viewerCanReadCard(card, session.user.id)
+          ? card
+          : { ...card, content: "", nsfw: false },
+      ),
+    }
   }),
   getUserDecks: protectedProcedure
   .query(({ ctx }) => {
@@ -94,39 +122,51 @@ export const deckRouter = createTRPCRouter({
   create: protectedProcedure
     .input(z.object({ cards: z.string().array(), name: z.string()}))
     .mutation(async ({ ctx, input }) => {
+      const cardIds = uniqueCardIds(input.cards);
+      if (!cardIds) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: deckCopy.cards });
+      }
+      const userId = ctx.session.user.id;
 
-      const currentDecks = await ctx.db.deck.findMany({
-        where:{
-          creatorId: ctx.session.user.id
+      return ctx.db.$transaction(async (tx) => {
+        await lockUser(tx, userId);
+        const premium = await premiumActive(tx, userId);
+        const activeDeckCount = await tx.deck.count({
+          where: { creatorId: userId, deletedAt: null },
+        });
+        const plan = planDeckWrite({
+          premium,
+          activeDeckCount,
+          cardCount: cardIds.length,
+          isUpdate: false,
+        });
+        if (!plan.ok) {
+          throw new TRPCError({ code: plan.trpc, message: plan.message });
         }
-      })
 
-      const hasSubscription = await ctx.db.subscription.findFirst({
-        where:{
-          userId: ctx.session.user.id,
-          status:"active"
-        } 
-      })
-
-      if(!hasSubscription && currentDecks?.length >= 1) return { message: "MAX. 1 DECK WITHOUT SUBSCRIPTION"}
-
-      return ctx.db.deck.create({
-        data: {
-          name: input.name,
-          cards: { 
-            connect: input.cards.map( c => ({ cardId : c }))
-        },
-          creator: { connect: { id: ctx.session.user.id } },
-        },
+        return tx.deck.create({
+          data: {
+            name: input.name,
+            cards: {
+              connect: cardIds.map( c => ({ cardId : c }))
+            },
+            creator: { connect: { id: userId } },
+          },
+        });
       });
     }),
     update: protectedProcedure
     .input(z.object({ id:z.string(), cards: z.string().array(), name: z.string()}))
     .mutation(async ({ ctx, input }) => {
+      const cardIds = uniqueCardIds(input.cards);
+      if (!cardIds) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: deckCopy.cards });
+      }
 
       const existingDeck = await ctx.db.deck.findFirst({
         where:{
           id: input.id,
+          deletedAt: null,
         },
         include:{
           cards:{
@@ -153,10 +193,16 @@ export const deckRouter = createTRPCRouter({
         throw new Error("you are not allowed to do this.")
       }
 
-      const currentCards = existingDeck.cards.map(card => card.cardId);
-
-      const cardsToConnect = input.cards.filter(c => !currentCards.includes(c));
-      const cardsToDisconnect = currentCards.filter(c => !input.cards.includes(c));
+      const premium = await premiumActive(ctx.db, ctx.session.user.id);
+      const plan = planDeckWrite({
+        premium,
+        activeDeckCount: 0,
+        cardCount: cardIds.length,
+        isUpdate: true,
+      });
+      if (!plan.ok) {
+        throw new TRPCError({ code: plan.trpc, message: plan.message });
+      }
 
       return ctx.db.deck.update({
         where: {
@@ -164,9 +210,8 @@ export const deckRouter = createTRPCRouter({
         },
         data: {
           name: input.name,
-          cards: { 
-            connect: cardsToConnect.map(c => ({ cardId: c })),
-            disconnect: cardsToDisconnect.map(c => ({ cardId: c }))
+          cards: {
+            set: cardIds.map(c => ({ cardId: c })),
           },
           creator: { connect: { id: ctx.session.user.id } },
         },

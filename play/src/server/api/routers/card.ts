@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import {
@@ -5,7 +7,28 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { eraseCardIds } from "@/server/decks/erase-cards";
+import { lockAccountRow } from "@/server/iap/claim-premium";
 import { fileCardReport } from "@/server/moderation/record";
+import {
+  deckCopy,
+  isOfficialAuthor,
+  normalizeCardText,
+  playableDeckCardWhere,
+  TAPPEN_AUTHOR_EMAIL,
+  TAPPEN_AUTHOR_NAME,
+} from "@/shared/decks";
+
+async function assertAccountOpen(tx: Prisma.TransactionClient, userId: string) {
+  await lockAccountRow(tx, userId);
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: { deletedAt: true },
+  });
+  if (!user || user.deletedAt) {
+    throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.cardMissing });
+  }
+}
 
 export const cardRouter = createTRPCRouter({
   getByPublicId: publicProcedure
@@ -184,20 +207,23 @@ export const cardRouter = createTRPCRouter({
       })
     }
     
+    const userId = ctx.session?.user.id;
+    if (!userId) return [];
+    const deck = await db.deck.findFirst({
+      where: { id: input.did, deletedAt: null, creatorId: userId },
+      select: { id: true, creatorId: true },
+    });
+    if (!deck) return [];
     return db.card.findMany({
-    where:{
-      moderation: { not: "REMOVED" },
-      decks:{
-        some:{
-          id: input.did
-        }
-      }
-    },
-    select:{
-      skinId:true,
-      cardId:true
-    }
-  })
+      where: {
+        decks: { some: { id: deck.id } },
+        ...playableDeckCardWhere(deck.creatorId),
+      },
+      select: {
+        cardId: true,
+        skinId: true,
+      },
+    });
 }
 
 if(input.tid && input.tid?.length > 0){
@@ -247,5 +273,133 @@ return db.card.findMany({
   take:20
 })
   }),
+
+  /** Cards the signed in account can put in a private deck. */
+  forDeck: protectedProcedure
+    .input(
+      z
+        .object({
+          source: z.enum(["mine", "starred", "tappen"]),
+          query: z.string().max(40).optional(),
+        })
+        .strict(),
+    )
+    .query(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      const query = input.query?.trim() ?? "";
+      const cards = await ctx.db.card.findMany({
+        where:
+          input.source === "mine"
+            ? { authorId: userId, moderation: "CLEAR", content: { not: "" } }
+            : input.source === "starred"
+              ? {
+                  visible: "PUBLIC",
+                  moderation: "CLEAR",
+                  authorId: { not: userId },
+                  likedBy: { some: { id: userId } },
+                }
+              : {
+                  visible: "PUBLIC",
+                  moderation: "CLEAR",
+                  ...(query.length > 0 ? { content: { contains: query, mode: "insensitive" as const } } : {}),
+                  author: {
+                    name: { equals: TAPPEN_AUTHOR_NAME, mode: "insensitive" as const },
+                    email: { equals: TAPPEN_AUTHOR_EMAIL, mode: "insensitive" as const },
+                    emailVerified: { not: null },
+                  },
+                },
+        orderBy: input.source === "tappen" ? { content: "asc" } : { createdAt: "desc" },
+        take: input.source === "tappen" ? 40 : 100,
+        select: {
+          cardId: true,
+          content: true,
+          nsfw: true,
+          visible: true,
+          authorId: true,
+          author: { select: { name: true, email: true, emailVerified: true } },
+        },
+      });
+      return {
+        cards: cards.map((card) => ({
+          cardId: card.cardId,
+          content: card.content,
+          nsfw: card.nsfw,
+          authorName: card.author.name ?? "Player",
+          mine: card.authorId === userId,
+          official: isOfficialAuthor(card.author),
+          editable: card.authorId === userId && card.visible === "PRIVATE",
+        })),
+      };
+    }),
+
+  /** Private cards only. iOS never publishes a card. */
+  create: protectedProcedure
+    .input(z.object({ content: z.string().min(1).max(80), nsfw: z.boolean() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const content = normalizeCardText(input.content);
+      if (!content) throw new TRPCError({ code: "BAD_REQUEST", message: deckCopy.question });
+      const skin = await ctx.db.skin.findFirst({
+        where: { name: { equals: "default", mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (!skin) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: deckCopy.skin });
+      const userId = ctx.session.user.id;
+      return ctx.db.$transaction(async (tx) => {
+        await assertAccountOpen(tx, userId);
+        return tx.card.create({
+          data: {
+            content,
+            nsfw: input.nsfw,
+            visible: "PRIVATE",
+            skin: { connect: { id: skin.id } },
+            author: { connect: { id: userId } },
+          },
+          select: { cardId: true, content: true, nsfw: true },
+        });
+      });
+    }),
+
+  update: protectedProcedure
+    .input(
+      z.object({ id: z.string().min(1).max(64), content: z.string().min(1).max(80), nsfw: z.boolean() }).strict(),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const content = normalizeCardText(input.content);
+      if (!content) throw new TRPCError({ code: "BAD_REQUEST", message: deckCopy.question });
+      const userId = ctx.session.user.id;
+      return ctx.db.$transaction(async (tx) => {
+        await assertAccountOpen(tx, userId);
+        const existing = await tx.card.findUnique({
+          where: { cardId: input.id },
+          select: { authorId: true, visible: true },
+        });
+        if (!existing || existing.authorId !== userId || existing.visible !== "PRIVATE") {
+          throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.cardMissing });
+        }
+        return tx.card.update({
+          where: { cardId: input.id },
+          data: { content, nsfw: input.nsfw },
+          select: { cardId: true, content: true, nsfw: true },
+        });
+      });
+    }),
+
+  remove: protectedProcedure
+    .input(z.object({ id: z.string().min(1).max(64) }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await ctx.db.$transaction(async (tx) => {
+        await assertAccountOpen(tx, userId);
+        const existing = await tx.card.findUnique({
+          where: { cardId: input.id },
+          select: { authorId: true, visible: true },
+        });
+        if (!existing || existing.authorId !== userId || existing.visible !== "PRIVATE") {
+          throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.cardMissing });
+        }
+        await eraseCardIds(tx, [input.id]);
+      });
+      return { removed: true };
+    }),
 
 });

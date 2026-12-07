@@ -186,8 +186,12 @@ model Deck {
   cards     Card[]    @relation("CardToDeck")
   likedBy   User[]    @relation("DeckLikesToUser")
   rooms     Room[]
+  /// Look painted on this deck when a room draws it. Null keeps the host look, then the card skin.
+  ownSkinId String?
+  ownSkin   OwnSkin?  @relation(fields: [ownSkinId], references: [id], onDelete: SetNull)
 
   @@index([creatorId])
+  @@index([ownSkinId])
 }
 
 model Room {
@@ -442,6 +446,7 @@ model OwnSkin {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   equip         OwnSkinEquip?
+  decks         Deck[]
 
   @@index([userId])
 }

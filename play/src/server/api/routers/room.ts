@@ -6,7 +6,8 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
-import { getRoomCardPool, playableCardWhere } from "@/server/realtime/snapshot";
+import { playableDeckCardWhere } from "@/shared/decks";
+import { getRoomCardPool } from "@/server/realtime/snapshot";
 import { hub } from "@/server/realtime/hub";
 import { canSkipOrDraw } from "@/shared/card-transform";
 import { logIntent } from "@/server/observability";
@@ -60,27 +61,32 @@ function assertStage(player: { role: string }) {
 export const roomRouter = createTRPCRouter({
   /**
    * Decks a host can start a room with (deckId null = built-in Tappen pool).
-   * Deck has no visibility or sharing field — only an owner — so signed-in
-   * hosts see their own decks, and anonymous hosts see none (the client
-   * always offers the built-in Tappen deck). Counts match getRoomCardPool:
-   * nsfw cards and non-public cards are not playable.
+   * Decks are private, so signed in hosts see their own and guests see none.
+   * Counts match getRoomCardPool: the owner's own cards and adult cards in
+   * the deck count, and hidden or removed cards do not.
    */
   listDecks: publicProcedure.query(async ({ ctx }) => {
     const userId = ctx.session?.user.id;
     if (!userId) return [];
+    const playable = playableDeckCardWhere(userId);
 
     const decks = await ctx.db.deck.findMany({
       where: {
         deletedAt: null,
         creatorId: userId,
-        cards: { some: playableCardWhere },
+        cards: { some: playable },
       },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
         name: true,
         image: true,
-        _count: { select: { cards: { where: playableCardWhere } } },
+        _count: { select: { cards: { where: playable } } },
+        cards: {
+          where: { AND: [playable, { nsfw: true }] },
+          select: { cardId: true },
+          take: 1,
+        },
       },
     });
     return decks
@@ -90,6 +96,7 @@ export const roomRouter = createTRPCRouter({
         name: d.name ?? "Untitled deck",
         image: d.image,
         cardCount: d._count.cards,
+        nsfw: d.cards.length > 0,
       }));
   }),
 
@@ -105,14 +112,18 @@ export const roomRouter = createTRPCRouter({
       const code = await generateRoomCode(ctx.db);
       const userId = ctx.session?.user.id ?? null;
 
-      const deck = input.deckId
-        ? await ctx.db.deck.findFirst({
-            where: { id: input.deckId, deletedAt: null },
-            select: { id: true },
-          })
-        : null;
-      if (input.deckId && !deck) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "deck not found" });
+      let deck: { id: string } | null = null;
+      if (input.deckId) {
+        if (!userId) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "deck not found" });
+        }
+        deck = await ctx.db.deck.findFirst({
+          where: { id: input.deckId, deletedAt: null, creatorId: userId },
+          select: { id: true },
+        });
+        if (!deck) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "deck not found" });
+        }
       }
 
       const room = await ctx.db.room.create({

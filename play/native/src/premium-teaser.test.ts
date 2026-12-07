@@ -10,6 +10,8 @@ const playRoot = path.resolve(root, "..");
 describe("native premium teasers", () => {
   const panel = fs.readFileSync(path.join(root, "src/screens/premium.tsx"), "utf8");
   const account = fs.readFileSync(path.join(root, "src/screens/account.tsx"), "utf8");
+  const decks = fs.readFileSync(path.join(root, "src/screens/decks.tsx"), "utf8");
+  const editor = fs.readFileSync(path.join(root, "src/screens/deck-editor.tsx"), "utf8");
   const builder = fs.readFileSync(path.join(playRoot, "src/app/_components/skin-builder/skin-builder.tsx"), "utf8");
 
   it("keeps StoreKit on the account screen and shop links out of the shell", () => {
@@ -24,7 +26,11 @@ describe("native premium teasers", () => {
     assert.match(account, /AccountPremiumNote/);
     assert.match(account, /disabled=\{account\.busy\}/);
     assert.match(builder, /iosPremiumPath/);
-    const sources = [panel, account, builder].join("\n");
+    assert.match(decks, /iosPremiumPath/);
+    assert.match(editor, /iosPremiumPath/);
+    assert.match(decks, /Get Premium/);
+    assert.match(editor, /Adult/);
+    const sources = [panel, account, builder, decks, editor].join("\n");
     assert.doesNotMatch(sources, /hub\.tappen|shop\/subscribe|stripe|checkout/i);
     assert.match(panel, /premium === false|premium !== false|accountOfferVisible/);
   });

@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 
+import { erasePrivateCards } from "@/server/decks/erase-cards";
 import { lockAccountRow } from "@/server/iap/claim-premium";
 
 import { displayName, normalizeEmail, planAppleSignIn } from "./apple-account";
@@ -214,8 +215,9 @@ export async function eraseUserAccount(db: PrismaClient, userId: string, now: Da
     await tx.ownSkin.deleteMany({ where: { userId } });
     await tx.deck.updateMany({
       where: { creatorId: userId },
-      data: { name: null, image: null, deletedAt: now },
+      data: { name: null, image: null, ownSkinId: null, deletedAt: now },
     });
+    await erasePrivateCards(tx, userId);
     await tx.player.updateMany({
       where: { userId },
       data: { userId: null, displayName: "Player" },

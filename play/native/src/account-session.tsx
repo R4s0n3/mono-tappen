@@ -1,3 +1,4 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { configureRuntime } from "@/client/runtime";
@@ -29,11 +30,18 @@ type AccountContextValue = {
 
 const AccountContext = createContext<AccountContextValue | null>(null);
 
+function dropPrivateDecks(queryClient: QueryClient) {
+  queryClient.removeQueries({ queryKey: [["deck"]] });
+  queryClient.removeQueries({ queryKey: [["card", "forDeck"]] });
+  queryClient.removeQueries({ queryKey: [["room", "listDecks"]] });
+}
+
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const utils = api.useUtils();
+  const queryClient = useQueryClient();
   const signInMutation = api.account.signInWithApple.useMutation();
   const signOutMutation = api.account.signOut.useMutation();
   const deleteMutation = api.account.delete.useMutation();
@@ -130,6 +138,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             familyName: credential.familyName,
           });
           await saveAccessToken(session.token);
+          dropPrivateDecks(queryClient);
           setToken(session.token);
           await utils.invalidate();
         } catch (caught) {
@@ -154,6 +163,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           } catch {
             // The in-memory token is already cleared. A Keychain error must not leave the app signed in.
           }
+          dropPrivateDecks(queryClient);
           try {
             await utils.invalidate();
           } finally {
@@ -167,6 +177,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         try {
           await deleteMutation.mutateAsync({ confirm: "DELETE" });
           setToken(null);
+          dropPrivateDecks(queryClient);
           try {
             await clearAccessToken();
             await utils.invalidate();
@@ -180,7 +191,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [busy, deleteMutation, error, signInMutation, signOutMutation, signedIn, token, utils],
+    [busy, deleteMutation, error, queryClient, signInMutation, signOutMutation, signedIn, token, utils],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
