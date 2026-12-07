@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 import { privateCardsToErase } from "@/server/auth/delete-account";
 
@@ -8,6 +8,9 @@ import { privateCardsToErase } from "@/server/auth/delete-account";
  */
 export async function eraseCardIds(tx: Prisma.TransactionClient, cardIds: readonly string[]): Promise<void> {
   if (cardIds.length === 0) return;
+  const ids = [...cardIds];
+  // Hold the card rows so a draw cannot add a Turn between this check and the delete.
+  await tx.$queryRaw(Prisma.sql`SELECT "cardId" FROM "Card" WHERE "cardId" IN (${Prisma.join(ids)}) FOR UPDATE`);
   const played = await tx.turn.findMany({
     where: { cardId: { in: [...cardIds] } },
     select: { cardId: true },

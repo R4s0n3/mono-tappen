@@ -79,11 +79,11 @@ async function handleDeleteDeck(e: React.MouseEvent<HTMLButtonElement>){
 
     function handleClickedCard(e: React.MouseEvent<HTMLButtonElement>){
         e.preventDefault()
-        if(pickedCards.length >= 99){
-            return
-        }
         const clickedCardId = e.currentTarget.id
         const hasCard = pickedCards?.some(c => c.id === clickedCardId)
+        if(!hasCard && pickedCards.length >= 99){
+            return
+        }
 
         const cardToAdd = userCards.find(c => c.id === clickedCardId)
 

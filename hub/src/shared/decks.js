@@ -162,6 +162,28 @@ export function playableDeckCardWhere(ownerId) {
 }
 
 /**
+ * Private and adult cards play only when the room host owns the deck.
+ * hostUserId is the host player's account, not the player row.
+ * @param {string | null | undefined} hostUserId
+ * @param {string | null | undefined} creatorId
+ */
+export function hostOwnsDeck(hostUserId, creatorId) {
+  return typeof hostUserId === "string" && hostUserId.length > 0 && hostUserId === creatorId;
+}
+
+/**
+ * Deck owners can read their own cards. Everyone else can read a card only
+ * while it is public and clear. Hidden, removed, and someone else's private
+ * cards keep their place in the deck without their text.
+ * @param {{ authorId: string, visible: string, moderation: string }} card
+ * @param {string} viewerId
+ */
+export function viewerCanReadCard(card, viewerId) {
+  if (card.authorId === viewerId) return true;
+  return card.visible === "PUBLIC" && card.moderation === "CLEAR";
+}
+
+/**
  * True when a night with this deck can draw an adult card.
  * @param {readonly { authorId: string, visible: string, moderation: string, nsfw?: boolean }[]} cards
  * @param {string} ownerId

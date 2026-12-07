@@ -42,7 +42,7 @@ export function DeckListScreen() {
           Could not load your decks. Check the connection and try again.
         </p>
       ) : null}
-      {list.data ? (
+      {account.signedIn && list.data ? (
         <div className="flex w-full max-w-md flex-col gap-3">
           {list.data.decks.length === 0 ? (
             <p className="text-center font-sans text-lg text-tappen-blue-100">

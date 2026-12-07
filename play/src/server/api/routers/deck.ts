@@ -15,6 +15,7 @@ import {
   normalizeDeckName,
   planDeckWrite,
   uniqueCardIds,
+  viewerCanReadCard,
 } from "@/shared/decks";
 import { renderStoredOwnSkin } from "@/shared/own-skin";
 
@@ -34,6 +35,14 @@ function bad(message: string): never {
 
 async function lockUser(db: Db, userId: string) {
   await db.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+}
+
+async function assertAccountOpen(db: Db, userId: string) {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { deletedAt: true },
+  });
+  if (!user || user.deletedAt) throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.missing });
 }
 
 async function premiumActive(db: Db, userId: string) {
@@ -160,15 +169,18 @@ export const deckRouter = createTRPCRouter({
     if (!row) return null;
     const rendered = row.ownSkin ? renderStoredOwnSkin(row.ownSkin) : null;
     const cards = row.cards
-      .map((card) => ({
-        cardId: card.cardId,
-        content: card.content,
-        nsfw: card.nsfw,
-        authorName: card.author.name ?? "Player",
-        mine: card.authorId === userId,
-        editable: card.authorId === userId && card.visible === "PRIVATE",
-        playable: isPlayableDeckCard(card, userId),
-      }))
+      .map((card) => {
+        const readable = viewerCanReadCard(card, userId);
+        return {
+          cardId: card.cardId,
+          content: readable ? card.content : "",
+          nsfw: readable ? card.nsfw : false,
+          authorName: card.author.name ?? "Player",
+          mine: card.authorId === userId,
+          editable: card.authorId === userId && card.visible === "PRIVATE" && card.moderation === "CLEAR",
+          playable: isPlayableDeckCard(card, userId),
+        };
+      })
       .sort((a, b) => a.content.localeCompare(b.content));
     return {
       id: row.id,
@@ -190,6 +202,7 @@ export const deckRouter = createTRPCRouter({
 
     return ctx.db.$transaction(async (tx) => {
       await lockUser(tx, userId);
+      await assertAccountOpen(tx, userId);
       const premium = await premiumActive(tx, userId);
       const activeDeckCount = await tx.deck.count({
         where: { creatorId: userId, deletedAt: null },
@@ -220,6 +233,7 @@ export const deckRouter = createTRPCRouter({
 
       return ctx.db.$transaction(async (tx) => {
         await lockUser(tx, userId);
+        await assertAccountOpen(tx, userId);
         const existing = await tx.deck.findFirst({
           where: { id: input.id, creatorId: userId, deletedAt: null },
           select: { id: true, ownSkinId: true },

@@ -13,6 +13,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import {
+  hostOwnsDeck,
   pickRoomPlaySkin,
   playableDeckCardWhere,
   TAPPEN_AUTHOR_EMAIL,
@@ -148,7 +149,7 @@ export async function buildRoomState(roomId, role) {
 export async function getRoomCardPool(roomId) {
   const room = await prisma.room.findUnique({
     where: { id: roomId },
-    select: { deckId: true },
+    select: { deckId: true, host: { select: { userId: true } } },
   });
   if (!room) return [];
 
@@ -158,10 +159,13 @@ export async function getRoomCardPool(roomId) {
       select: { creatorId: true, deletedAt: true },
     });
     if (!deck || deck.deletedAt) return [];
+    // Rooms saved before decks were private can point at someone else's deck.
+    // Those nights keep the old public pool. The owner's own nights draw private cards.
+    const owned = hostOwnsDeck(room.host?.userId, deck.creatorId);
     const cards = await prisma.card.findMany({
       where: {
         decks: { some: { id: room.deckId } },
-        ...playableDeckCardWhere(deck.creatorId),
+        ...(owned ? playableDeckCardWhere(deck.creatorId) : playableCardWhere),
       },
       select: { cardId: true },
     });

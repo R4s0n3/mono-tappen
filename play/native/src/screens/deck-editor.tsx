@@ -62,6 +62,7 @@ export function DeckEditorScreen() {
 
   const entitlement = api.account.entitlement.useQuery(undefined, { enabled: account.signedIn });
   const deck = api.deck.get.useQuery({ id: deckId ?? "" }, { enabled: account.signedIn && !isNew });
+  const entitlementKnown = entitlement.isSuccess;
   const premium = entitlement.data?.premium === true;
   const limit = cardLimit(premium);
   const looks = api.ownSkin.list.useQuery(undefined, { enabled: account.signedIn && premium });
@@ -81,15 +82,26 @@ export function DeckEditorScreen() {
   const [confirmCardId, setConfirmCardId] = useState<string | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(isNew);
-  const hydratedRef = useRef(isNew);
+  const createdId = useRef<string | null>(null);
+  const loadedId = useRef<string | null>(null);
 
   function draftKey(nextName: string, nextSkin: string | null, nextIds: string[]) {
     return `${nextName.trim()}\n${nextSkin ?? ""}\n${nextIds.join("\n")}`;
   }
 
   useEffect(() => {
-    if (!deck.data || hydratedRef.current) return;
-    hydratedRef.current = true;
+    if (!deckId) return;
+    if (createdId.current === deckId) {
+      createdId.current = null;
+      loadedId.current = deckId;
+      return;
+    }
+    if (loadedId.current === deckId) return;
+    if (!deck.data || deck.data.id !== deckId) {
+      setHydrated(false);
+      return;
+    }
+    loadedId.current = deckId;
     const nextIds = deck.data.cards.map((card) => card.cardId);
     setName(deck.data.name);
     setCardIds(nextIds);
@@ -105,8 +117,12 @@ export function DeckEditorScreen() {
     );
     setOwnSkinId(deck.data.ownSkinId);
     setSavedKey(draftKey(deck.data.name, deck.data.ownSkinId, nextIds));
+    setQuestion("");
+    setAdult(false);
+    setEditingCardId(null);
+    setError("");
     setHydrated(true);
-  }, [deck.data]);
+  }, [deck.data, deckId]);
 
   const pool = api.card.forDeck.useQuery(
     { source, query: source === "tappen" ? search : undefined },
@@ -126,8 +142,8 @@ export function DeckEditorScreen() {
   const playSkin: PlaySkin | null = ownSkinId ? (painted && painted.ok ? painted.playSkin : savedPlaySkin) : null;
   const previewText = question.trim() || rows[0]?.content || "Ask something real.";
   const saving = createDeck.isPending || updateDeck.isPending;
-  const overCardLimit = cardIds.length > limit;
-  const showAdult = rows.some((row) => row.nsfw && row.playable);
+  const overCardLimit = entitlementKnown && cardIds.length > limit;
+  const showAdult = rows.some((row) => cardIds.includes(row.cardId) && row.nsfw && row.playable);
 
   const rowById = useMemo(() => new Map(rows.map((row) => [row.cardId, row])), [rows]);
 
@@ -140,6 +156,10 @@ export function DeckEditorScreen() {
   }
 
   function toggleCard(row: DeckCardRow) {
+    if (!entitlementKnown) {
+      setError("Could not check Premium. Try again.");
+      return;
+    }
     if (cardIds.includes(row.cardId)) {
       setError("");
       setCardIds((current) => current.filter((id) => id !== row.cardId));
@@ -158,6 +178,10 @@ export function DeckEditorScreen() {
     const text = question.trim();
     if (!text) {
       setError(deckCopy.question);
+      return;
+    }
+    if (!entitlementKnown) {
+      setError("Could not check Premium. Try again.");
       return;
     }
     if (!editingCardId && cardIds.length >= limit) {
@@ -183,13 +207,17 @@ export function DeckEditorScreen() {
       setAdult(false);
       setEditingCardId(null);
       await utils.card.forDeck.invalidate();
+      await utils.card.getByPublicId.invalidate(saved.cardId);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save this card.");
     }
   }
 
   async function saveDeck() {
-    if (entitlement.isPending) return;
+    if (!entitlementKnown) {
+      setError("Could not check Premium. Try again.");
+      return;
+    }
     if (overCardLimit) {
       setError(premium ? deckCopy.full : deckCopy.premiumCards);
       return;
@@ -204,7 +232,9 @@ export function DeckEditorScreen() {
       if (isNew) {
         const created = await createDeck.mutateAsync(payload);
         await utils.deck.list.invalidate();
-        hydratedRef.current = true;
+        await utils.room.listDecks.invalidate();
+        createdId.current = created.id;
+        loadedId.current = created.id;
         setHydrated(true);
         setSavedKey(draftKey(name, ownSkinId, cardIds));
         navigate(`/decks/${created.id}`, { replace: true });
@@ -214,6 +244,7 @@ export function DeckEditorScreen() {
       setSavedKey(draftKey(name, ownSkinId, cardIds));
       await utils.deck.list.invalidate();
       await utils.deck.get.invalidate({ id: deckId });
+      await utils.room.listDecks.invalidate();
       setError("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save this deck.");
@@ -295,7 +326,9 @@ export function DeckEditorScreen() {
                 Adult
               </span>
             ) : null}
-            <p className="font-sans text-sm text-tappen-blue-200">{countLabel(cardIds.length, limit)}</p>
+            <p className="font-sans text-sm text-tappen-blue-200">
+              {entitlementKnown ? countLabel(cardIds.length, limit) : cardIds.length === 1 ? "1 card" : `${cardIds.length} cards`}
+            </p>
           </section>
 
           <section className="flex flex-col gap-2">
@@ -346,7 +379,7 @@ export function DeckEditorScreen() {
               if (!row) return null;
               return (
                 <div key={id} className="rounded-2xl bg-tappen-blue-800 p-3">
-                  <p className="font-sans text-base text-tappen-blue-50">{row.content}</p>
+                  <p className="font-sans text-base text-tappen-blue-50">{row.content || "Not in play"}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {row.nsfw ? (
                       <span className="rounded-full bg-tappen-purple-400 px-2 py-1 font-sans text-xs font-bold text-tappen-blue-900">
@@ -481,15 +514,23 @@ export function DeckEditorScreen() {
             ) : null}
           </section>
 
+          {entitlement.isError ? (
+            <div className="flex flex-col items-center gap-2">
+              <p className="font-sans text-sm">Could not check Premium. Try again.</p>
+              <button type="button" className={quietButton} onClick={() => void entitlement.refetch()}>
+                Try again
+              </button>
+            </div>
+          ) : null}
           {overCardLimit ? <p className="font-sans text-sm text-tappen-sunset-300">{premium ? deckCopy.full : deckCopy.premiumCards}</p> : null}
-          {!premium && overCardLimit ? (
+          {entitlementKnown && !premium && overCardLimit ? (
             <Link to={iosPremiumPath} className="font-sans text-sm font-semibold text-tappen-sunset-300">
               Get Premium
             </Link>
           ) : null}
           {error ? <p className="font-sans text-sm text-tappen-sunset-300">{error}</p> : null}
 
-          <button type="button" className={primaryButton} disabled={saving || entitlement.isPending} onClick={() => void saveDeck()}>
+          <button type="button" className={primaryButton} disabled={saving || !entitlementKnown} onClick={() => void saveDeck()}>
             {saving ? "Saving" : "Save deck"}
           </button>
           {savedId && canHost ? (
@@ -499,10 +540,10 @@ export function DeckEditorScreen() {
           ) : null}
           {savedId && !canHost ? (
             <p className="text-center font-sans text-sm">
-              {clean ? "Add a card before you host." : "Save the deck before you host."}
+              {clean ? "Add a card before you play." : "Save the deck before you play."}
             </p>
           ) : null}
-          {savedId ? (
+          {savedId && canHost ? (
             <Link to={`/?did=${savedId}`} className={`${quietButton} w-full`}>
               Play solo
             </Link>

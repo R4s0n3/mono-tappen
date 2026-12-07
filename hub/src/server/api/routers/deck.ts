@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -6,9 +6,15 @@ import {
   createTRPCRouter,
   protectedProcedure
 } from "@/server/api/trpc";
-import { deckCopy, isPremiumStatus, planDeckWrite, uniqueCardIds } from "@/shared/decks";
+import { deckCopy, isPremiumStatus, planDeckWrite, uniqueCardIds, viewerCanReadCard } from "@/shared/decks";
 
-async function premiumActive(db: PrismaClient, userId: string) {
+type Db = PrismaClient | Prisma.TransactionClient;
+
+async function lockUser(db: Db, userId: string) {
+  await db.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+}
+
+async function premiumActive(db: Db, userId: string) {
   const row = await db.subscription.findUnique({
     where: { userId },
     select: { status: true },
@@ -19,12 +25,12 @@ async function premiumActive(db: PrismaClient, userId: string) {
 export const deckRouter = createTRPCRouter({
   getById: protectedProcedure
   .input(z.string())
-  .query(({ctx, input}) => {
+  .query(async ({ctx, input}) => {
     const {db, session} = ctx
 
     if(!session.user) return null
 
-    return db.deck.findFirst({
+    const deck = await db.deck.findFirst({
       where:{
         id: input,
         creatorId: session.user.id,
@@ -47,6 +53,15 @@ export const deckRouter = createTRPCRouter({
         }
       }
     })
+    if (!deck) return null
+    return {
+      ...deck,
+      cards: deck.cards.map((card) =>
+        viewerCanReadCard(card, session.user.id)
+          ? card
+          : { ...card, content: "", nsfw: false },
+      ),
+    }
   }),
   getUserDecks: protectedProcedure
   .query(({ ctx }) => {
@@ -112,28 +127,32 @@ export const deckRouter = createTRPCRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: deckCopy.cards });
       }
       const userId = ctx.session.user.id;
-      const premium = await premiumActive(ctx.db, userId);
-      const activeDeckCount = await ctx.db.deck.count({
-        where: { creatorId: userId, deletedAt: null },
-      });
-      const plan = planDeckWrite({
-        premium,
-        activeDeckCount,
-        cardCount: cardIds.length,
-        isUpdate: false,
-      });
-      if (!plan.ok) {
-        throw new TRPCError({ code: plan.trpc, message: plan.message });
-      }
 
-      return ctx.db.deck.create({
-        data: {
-          name: input.name,
-          cards: { 
-            connect: cardIds.map( c => ({ cardId : c }))
-        },
-          creator: { connect: { id: userId } },
-        },
+      return ctx.db.$transaction(async (tx) => {
+        await lockUser(tx, userId);
+        const premium = await premiumActive(tx, userId);
+        const activeDeckCount = await tx.deck.count({
+          where: { creatorId: userId, deletedAt: null },
+        });
+        const plan = planDeckWrite({
+          premium,
+          activeDeckCount,
+          cardCount: cardIds.length,
+          isUpdate: false,
+        });
+        if (!plan.ok) {
+          throw new TRPCError({ code: plan.trpc, message: plan.message });
+        }
+
+        return tx.deck.create({
+          data: {
+            name: input.name,
+            cards: {
+              connect: cardIds.map( c => ({ cardId : c }))
+            },
+            creator: { connect: { id: userId } },
+          },
+        });
       });
     }),
     update: protectedProcedure
@@ -185,20 +204,14 @@ export const deckRouter = createTRPCRouter({
         throw new TRPCError({ code: plan.trpc, message: plan.message });
       }
 
-      const currentCards = existingDeck.cards.map(card => card.cardId);
-
-      const cardsToConnect = cardIds.filter(c => !currentCards.includes(c));
-      const cardsToDisconnect = currentCards.filter(c => !cardIds.includes(c));
-
       return ctx.db.deck.update({
         where: {
           id: existingDeck.id
         },
         data: {
           name: input.name,
-          cards: { 
-            connect: cardsToConnect.map(c => ({ cardId: c })),
-            disconnect: cardsToDisconnect.map(c => ({ cardId: c }))
+          cards: {
+            set: cardIds.map(c => ({ cardId: c })),
           },
           creator: { connect: { id: ctx.session.user.id } },
         },

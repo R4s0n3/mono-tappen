@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -7,6 +8,7 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { eraseCardIds } from "@/server/decks/erase-cards";
+import { lockAccountRow } from "@/server/iap/claim-premium";
 import { fileCardReport } from "@/server/moderation/record";
 import {
   deckCopy,
@@ -16,6 +18,17 @@ import {
   TAPPEN_AUTHOR_EMAIL,
   TAPPEN_AUTHOR_NAME,
 } from "@/shared/decks";
+
+async function assertAccountOpen(tx: Prisma.TransactionClient, userId: string) {
+  await lockAccountRow(tx, userId);
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: { deletedAt: true },
+  });
+  if (!user || user.deletedAt) {
+    throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.cardMissing });
+  }
+}
 
 export const cardRouter = createTRPCRouter({
   getByPublicId: publicProcedure
@@ -277,7 +290,7 @@ return db.card.findMany({
       const cards = await ctx.db.card.findMany({
         where:
           input.source === "mine"
-            ? { authorId: userId, moderation: "CLEAR" }
+            ? { authorId: userId, moderation: "CLEAR", content: { not: "" } }
             : input.source === "starred"
               ? {
                   visible: "PUBLIC",
@@ -330,15 +343,19 @@ return db.card.findMany({
         select: { id: true },
       });
       if (!skin) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: deckCopy.skin });
-      return ctx.db.card.create({
-        data: {
-          content,
-          nsfw: input.nsfw,
-          visible: "PRIVATE",
-          skin: { connect: { id: skin.id } },
-          author: { connect: { id: ctx.session.user.id } },
-        },
-        select: { cardId: true, content: true, nsfw: true },
+      const userId = ctx.session.user.id;
+      return ctx.db.$transaction(async (tx) => {
+        await assertAccountOpen(tx, userId);
+        return tx.card.create({
+          data: {
+            content,
+            nsfw: input.nsfw,
+            visible: "PRIVATE",
+            skin: { connect: { id: skin.id } },
+            author: { connect: { id: userId } },
+          },
+          select: { cardId: true, content: true, nsfw: true },
+        });
       });
     }),
 
@@ -349,17 +366,21 @@ return db.card.findMany({
     .mutation(async ({ ctx, input }) => {
       const content = normalizeCardText(input.content);
       if (!content) throw new TRPCError({ code: "BAD_REQUEST", message: deckCopy.question });
-      const existing = await ctx.db.card.findUnique({
-        where: { cardId: input.id },
-        select: { authorId: true, visible: true },
-      });
-      if (!existing || existing.authorId !== ctx.session.user.id || existing.visible !== "PRIVATE") {
-        throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.cardMissing });
-      }
-      return ctx.db.card.update({
-        where: { cardId: input.id },
-        data: { content, nsfw: input.nsfw },
-        select: { cardId: true, content: true, nsfw: true },
+      const userId = ctx.session.user.id;
+      return ctx.db.$transaction(async (tx) => {
+        await assertAccountOpen(tx, userId);
+        const existing = await tx.card.findUnique({
+          where: { cardId: input.id },
+          select: { authorId: true, visible: true },
+        });
+        if (!existing || existing.authorId !== userId || existing.visible !== "PRIVATE") {
+          throw new TRPCError({ code: "NOT_FOUND", message: deckCopy.cardMissing });
+        }
+        return tx.card.update({
+          where: { cardId: input.id },
+          data: { content, nsfw: input.nsfw },
+          select: { cardId: true, content: true, nsfw: true },
+        });
       });
     }),
 
@@ -368,6 +389,7 @@ return db.card.findMany({
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       await ctx.db.$transaction(async (tx) => {
+        await assertAccountOpen(tx, userId);
         const existing = await tx.card.findUnique({
           where: { cardId: input.id },
           select: { authorId: true, visible: true },

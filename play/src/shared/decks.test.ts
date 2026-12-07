@@ -20,9 +20,11 @@ import {
   normalizeDeckName,
   pickRoomPlaySkin,
   planDeckWrite,
+  hostOwnsDeck,
   playableDeckCardWhere,
   PREMIUM_DECK_CARDS,
   uniqueCardIds,
+  viewerCanReadCard,
 } from "./decks.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -106,6 +108,22 @@ describe("deck cards", () => {
       moderation: "CLEAR",
       OR: [{ visible: "PUBLIC" }, { authorId: owner }],
     });
+  });
+
+  it("draws private cards only when the host owns the deck", () => {
+    assert.equal(hostOwnsDeck(owner, owner), true);
+    assert.equal(hostOwnsDeck(other, owner), false);
+    assert.equal(hostOwnsDeck(null, owner), false);
+    assert.equal(hostOwnsDeck(undefined, owner), false);
+    assert.equal(hostOwnsDeck("", owner), false);
+  });
+
+  it("hides another person's private or moderated card text", () => {
+    assert.equal(viewerCanReadCard(card({ authorId: owner, visible: "PRIVATE" }), owner), true);
+    assert.equal(viewerCanReadCard(card({ visible: "PUBLIC" }), owner), true);
+    assert.equal(viewerCanReadCard(card({ visible: "PRIVATE" }), owner), false);
+    assert.equal(viewerCanReadCard(card({ visible: "PUBLIC", moderation: "HIDDEN" }), owner), false);
+    assert.equal(viewerCanReadCard(card({ visible: "PUBLIC", moderation: "REMOVED" }), owner), false);
   });
 
   it("allows own cards, starred public cards, and official Tappen cards", () => {

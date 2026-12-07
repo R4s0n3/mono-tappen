@@ -15,22 +15,31 @@ function cardCountLabel(count: number) {
 function HostForm() {
   const router = useRouter();
   const [requestedDeck, setRequestedDeck] = useState<string | null>(null);
-  const appliedRequest = useRef(false);
-  // null is the built-in Tappen deck (preselected). undefined means nothing is chosen yet.
-  const [deckId, setDeckId] = useState<string | null | undefined>(null);
+  const [urlRead, setUrlRead] = useState(false);
+  const userPicked = useRef(false);
+  // null is the built-in Tappen deck. undefined means the requested deck is still unresolved.
+  const [deckId, setDeckId] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: decks, isLoading } = api.room.listDecks.useQuery();
+  const { data: decks, isLoading, isError, refetch } = api.room.listDecks.useQuery();
 
   useEffect(() => {
-    setRequestedDeck(new URLSearchParams(window.location.search).get("deck"));
+    const requested = new URLSearchParams(window.location.search).get("deck");
+    setRequestedDeck(requested);
+    setUrlRead(true);
+    if (!requested) setDeckId((current) => (userPicked.current ? current : null));
   }, []);
 
   useEffect(() => {
-    if (appliedRequest.current || !requestedDeck || !decks) return;
-    appliedRequest.current = true;
-    if (decks.some((deck) => deck.id === requestedDeck)) setDeckId(requestedDeck);
-  }, [requestedDeck, decks]);
+    if (!urlRead || !requestedDeck || !decks || userPicked.current) return;
+    if (!decks.some((deck) => deck.id === requestedDeck)) return;
+    setDeckId(requestedDeck);
+  }, [urlRead, requestedDeck, decks]);
+
+  function chooseDeck(id: string | null) {
+    userPicked.current = true;
+    setDeckId(id);
+  }
   const create = api.room.create.useMutation({
     onSuccess: (result) => {
       saveSeat({
@@ -75,7 +84,7 @@ function HostForm() {
           <button
             key={opt.id ?? "tappen"}
             type="button"
-            onClick={() => setDeckId(opt.id)}
+            onClick={() => chooseDeck(opt.id)}
             className={`flex items-center gap-4 rounded-2xl bg-tappen-blue-800 p-4 text-left transition ${
               deckId === opt.id ? "ring-2 ring-tappen-sunset-400" : "hover:bg-tappen-blue-700"
             }`}
@@ -107,11 +116,22 @@ function HostForm() {
           </button>
         ))}
       </div>
+      {isError ? (
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-sm font-bold text-tappen-sunset-400">Could not load your decks. Try again.</p>
+          <button type="button" onClick={() => void refetch()} className="text-sm font-semibold text-tappen-sunset-300">
+            Try again
+          </button>
+        </div>
+      ) : null}
       {error && <p className="text-sm font-bold text-tappen-sunset-400">{error}</p>}
       <button
         type="button"
         disabled={create.isPending || deckId === undefined}
-        onClick={() => create.mutate({ deckId: deckId ?? null })}
+        onClick={() => {
+          if (deckId === undefined) return;
+          create.mutate({ deckId });
+        }}
         className="font-lilita-one rounded-full bg-tappen-sunset-500 py-4 text-xl text-tappen-blue-900 transition hover:bg-tappen-sunset-400 disabled:opacity-40"
       >
         {create.isPending ? "Starting…" : "Start a night"}
