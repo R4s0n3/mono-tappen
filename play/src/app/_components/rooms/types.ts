@@ -33,7 +33,7 @@ export type RoomState = {
     cardId: string;
     content: string;
     skinId: string;
-    /** Host's equipped own skin. Missing or null keeps the shop skin. */
+    /** Deck look, then the host look. Missing or null keeps the shop skin. */
     playSkin?: PlaySkin | null;
     nsfw: boolean;
     targetId: string | null;

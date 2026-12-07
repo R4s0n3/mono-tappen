@@ -5,15 +5,9 @@
  * aimed at VITE_API_BASE_URL. The website keeps using the same client
  * against its own origin.
  *
- * Hub screens are not in this build. When they land, add them as routes in
- * `screens.tsx` and call tRPC from here, not with a one-off fetch:
- * - decks (list, create): Premium's extra-deck gate already lives on hub
- * - profile: entitlement, name, account deletion
- * - skins: not sold in the app. Premium is the only in-app purchase.
- *
- * Those procedures live on hub today. Both apps share one Postgres, so they
- * can move onto play or this file can grow a second client pointed at hub.
- * Either way the screen imports the client from this module.
+ * Deck screens call play's deck and card procedures through this client.
+ * Profile is not in this build. Skins are not sold here. Premium is the
+ * only in app purchase, and its prompts stay on the account screen.
  */
 export { api } from "@/trpc/react";
 

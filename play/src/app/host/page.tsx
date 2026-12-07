@@ -1,19 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { api } from "@/trpc/react";
+import { getRuntime } from "@/client/runtime";
 import { saveSeat } from "@/app/_components/rooms/seat";
+
+function cardCountLabel(count: number) {
+  return count === 1 ? "1 card" : `${count} cards`;
+}
 
 function HostForm() {
   const router = useRouter();
+  const [requestedDeck, setRequestedDeck] = useState<string | null>(null);
+  const appliedRequest = useRef(false);
   // null is the built-in Tappen deck (preselected). undefined means nothing is chosen yet.
   const [deckId, setDeckId] = useState<string | null | undefined>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { data: decks, isLoading } = api.room.listDecks.useQuery();
+
+  useEffect(() => {
+    setRequestedDeck(new URLSearchParams(window.location.search).get("deck"));
+  }, []);
+
+  useEffect(() => {
+    if (appliedRequest.current || !requestedDeck || !decks) return;
+    appliedRequest.current = true;
+    if (decks.some((deck) => deck.id === requestedDeck)) setDeckId(requestedDeck);
+  }, [requestedDeck, decks]);
   const create = api.room.create.useMutation({
     onSuccess: (result) => {
       saveSeat({
@@ -34,12 +51,14 @@ function HostForm() {
       name: "Tappen",
       description: "The classic pool: official Tappen cards",
       image: "/logo.svg",
+      nsfw: false,
     },
     ...(decks ?? []).map((d) => ({
       id: d.id,
       name: d.name,
-      description: `${d.cardCount} cards`,
+      description: cardCountLabel(d.cardCount),
       image: d.image,
+      nsfw: d.nsfw,
     })),
   ];
 
@@ -76,7 +95,14 @@ function HostForm() {
             )}
             <div>
               <div className="font-bold text-tappen-blue-50">{opt.name}</div>
-              <div className="text-sm text-tappen-blue-400">{opt.description}</div>
+              <div className="flex items-center gap-2 text-sm text-tappen-blue-400">
+                <span>{opt.description}</span>
+                {opt.nsfw ? (
+                  <span className="rounded-full bg-tappen-purple-400 px-2 py-0.5 text-xs font-bold text-tappen-blue-900">
+                    Adult
+                  </span>
+                ) : null}
+              </div>
             </div>
           </button>
         ))}
@@ -90,6 +116,11 @@ function HostForm() {
       >
         {create.isPending ? "Starting…" : "Start a night"}
       </button>
+      {getRuntime().platform === "ios" ? (
+        <Link href="/decks" className="text-center text-sm font-semibold text-tappen-sunset-300">
+          Make your own deck
+        </Link>
+      ) : null}
       <Link href="/" className="text-center text-sm text-tappen-blue-400 hover:text-tappen-blue-200">
         back home
       </Link>

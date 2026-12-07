@@ -11,7 +11,7 @@ export interface TurnState {
   cardId: string;
   content: string;
   skinId: string;
-  /** Host's equipped own skin, or null when the card keeps its shop skin. */
+  /** Deck look, then the host's equipped look, or null when the card keeps its shop skin. */
   playSkin: import("../../shared/own-skin.js").PlaySkin | null;
   nsfw: boolean;
   targetId: string | null;
@@ -39,7 +39,7 @@ export function buildRoomState(
 
 export function getRoomCardPool(roomId: string): Promise<string[]>;
 
-/** SFW, publicly visible cards — the only cards a room will draw. */
+/** Built in Tappen pool: public cards, no adult cards, not removed. Custom decks use a wider pool. */
 export const playableCardWhere: {
   readonly nsfw: false;
   readonly visible: "PUBLIC";

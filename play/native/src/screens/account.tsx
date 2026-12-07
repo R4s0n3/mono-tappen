@@ -37,7 +37,7 @@ export function AccountScreen() {
           {confirmingDelete ? (
             <div className="flex flex-col gap-3 rounded-2xl bg-tappen-blue-800 p-4 text-left">
               <p className="font-sans text-sm leading-6 text-tappen-blue-100">
-                This removes your account, sign-in, and personal details. Orders we have to keep for accounting stay, without your name or email. This cannot be undone.
+                This removes your account, sign in, private cards, decks, and personal details. Orders we have to keep for accounting stay, without your name or email. This cannot be undone.
               </p>
               <button
                 type="button"

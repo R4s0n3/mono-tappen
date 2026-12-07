@@ -34,11 +34,13 @@ export function DeckBuilder(props: DeckBuilderProps){
     const [commonTags] = useState([])
     const [filteredCards, setFilteredCards] = useState(props.userCards) 
     const [nsfwFilter, setNsfwFilter] = useState(existingDeckCards?.some(c => c.nsfw === true) ? false : true)
+    const [formError, setFormError] = useState("")
     const { mutateAsync: createCard } = api.deck.create.useMutation({
         onSuccess:() => {
             router.push("/?page=decks")
             router.refresh()
-        }
+        },
+        onError: (error) => setFormError(error.message),
     })
 
     const { mutateAsync: updateCard } = api.deck.update.useMutation({
@@ -46,6 +48,7 @@ export function DeckBuilder(props: DeckBuilderProps){
             router.push("/?page=decks")
             router.refresh()
         },
+        onError: (error) => setFormError(error.message),
     })
   
     const { mutateAsync: deleteDeck } = api.deck.delete.useMutation({
@@ -107,6 +110,7 @@ function renderMostCommonTags(){
     }
     async function handleCreateOrUpdateDeck(e:React.FormEvent<HTMLFormElement>){
         e.preventDefault()
+        setFormError("")
         if (isUpdateMode) {
             await updateCard({id: existingDeckId!, name: nameValue, cards: pickedCards.map(c => c.id)})
         } else {
@@ -129,6 +133,7 @@ function renderMostCommonTags(){
     </div>
         <button type="submit" className='p-3 px-6 bg-tappen-blue-500 text-nowrap rounded-full flex'> {isUpdateMode ? "Update Deck" : "Save Deck"}</button>
     </div>
+    {formError ? <p className="w-full max-w-screen-2xl px-4 pt-3 text-sm text-tappen-sunset-300">{formError}</p> : null}
     {/* DECK INFO SECTION */}
     <div className='p-4 flex flex-col md:flex-row gap-4 justify-center items-center text-sm'>
         <div className='flex justify-center items-center gap-2'>

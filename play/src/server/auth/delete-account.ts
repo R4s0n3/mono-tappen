@@ -1,3 +1,21 @@
+/**
+ * Played cards stay as rows because turns point at them. Their text is wiped.
+ * Cards that were never drawn are deleted.
+ */
+export function privateCardsToErase(input: {
+  cardIds: readonly string[];
+  playedIds: readonly string[];
+}): { deleteIds: string[]; blankIds: string[] } {
+  const played = new Set(input.playedIds);
+  const deleteIds: string[] = [];
+  const blankIds: string[] = [];
+  for (const id of input.cardIds) {
+    if (played.has(id)) blankIds.push(id);
+    else deleteIds.push(id);
+  }
+  return { deleteIds, blankIds };
+}
+
 export type ErasurePlan = {
   user: {
     name: null;

@@ -1,5 +1,6 @@
 import { accountRouter } from "@/server/api/routers/account";
 import { cardRouter } from "@/server/api/routers/card";
+import { deckRouter } from "@/server/api/routers/deck";
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
 import { ownSkinRouter } from "./routers/own-skin";
 import { roomRouter } from "./routers/room";
@@ -13,6 +14,7 @@ import { skinRouter } from "./routers/skin";
 export const appRouter = createTRPCRouter({
   account: accountRouter,
   card: cardRouter,
+  deck: deckRouter,
   ownSkin: ownSkinRouter,
   room: roomRouter,
   skin: skinRouter,

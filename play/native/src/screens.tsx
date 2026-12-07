@@ -6,6 +6,8 @@ import OfflinePage from "@/app/offline/page";
 
 import { AccountScreen } from "./screens/account";
 import { ClaimScreen } from "./screens/claim";
+import { DeckEditorScreen } from "./screens/deck-editor";
+import { DeckListScreen } from "./screens/decks";
 import { HomeScreen } from "./screens/home";
 import { RoomRoute } from "./screens/room";
 import { SkinScreen } from "./screens/skins";
@@ -25,15 +27,15 @@ export const screens: NativeScreen[] = [
   { path: "/claim", element: <ClaimScreen />, area: "play" },
   { path: "/offline", element: <OfflinePage />, area: "play" },
   { path: "/skins", element: <SkinScreen />, area: "play" },
+  { path: "/decks", element: <DeckListScreen />, area: "hub" },
+  { path: "/decks/new", element: <DeckEditorScreen />, area: "hub" },
+  { path: "/decks/:deckId", element: <DeckEditorScreen />, area: "hub" },
 ];
 
 /**
- * Hub features are not built yet. Add a `screens` entry (area: "hub") and
- * call the client from platform/api.ts. Suggested slots:
- * - /decks and /decks/new: deck list and create. Premium is the extra-deck gate.
- * - /profile: entitlement and display name. Account deletion is /account.
+ * Profile is not in this build yet. Decks live at /decks.
+ * Account deletion is /account.
  */
 export const futureHubScreens: Array<{ path: string; notes: string }> = [
-  { path: "/decks", notes: "deck.list and deck.create" },
-  { path: "/profile", notes: "account.entitlement, profile, delete account" },
+  { path: "/profile", notes: "display name" },
 ];

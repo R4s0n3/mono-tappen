@@ -12,6 +12,12 @@
  * the WebSocket transport in the same process.
  */
 import { PrismaClient } from "@prisma/client";
+import {
+  pickRoomPlaySkin,
+  playableDeckCardWhere,
+  TAPPEN_AUTHOR_EMAIL,
+  TAPPEN_AUTHOR_NAME,
+} from "../../shared/decks.js";
 import { renderStoredOwnSkin } from "../../shared/own-skin.js";
 
 /**
@@ -23,12 +29,9 @@ const g = globalThis;
 export const prisma =
   g.__tappenPrisma ?? (g.__tappenPrisma = new PrismaClient());
 
-const DECK_PLAYER = "Tappen";
-const DECK_EMAIL = "admio@tappen.app";
-
 /**
- * Cards a room can draw. listDecks counts with this same predicate so the
- * host picker never offers a deck that advance will reject as empty.
+ * Built in Tappen pool only. Custom decks use playableDeckCardWhere, which
+ * keeps the owner's private cards and adult cards in that deck.
  */
 export const playableCardWhere = {
   nsfw: false,
@@ -53,7 +56,7 @@ function turnState(turn, deckName, playSkin) {
     cardId: turn.card.cardId,
     content: turn.card.content,
     skinId: turn.card.skinId,
-    // Host's equipped own skin, or null so the card keeps its shop skin.
+    // Deck look, then the host's equipped look, then the card's shop skin.
     // Same object for stage and controllers.
     playSkin: playSkin ?? null,
     nsfw: turn.card.nsfw,
@@ -91,7 +94,13 @@ export async function buildRoomState(roomId, role) {
   const room = await prisma.room.findUnique({
     where: { id: roomId },
     include: {
-      deck: { select: { name: true, id: true } },
+      deck: {
+        select: {
+          name: true,
+          id: true,
+          ownSkin: { select: { id: true, configVersion: true, config: true } },
+        },
+      },
       players: {
         orderBy: { joinedAt: "asc" },
         select: { id: true, displayName: true, role: true, isConnected: true },
@@ -111,7 +120,12 @@ export async function buildRoomState(roomId, role) {
   const currentTurn = room.turns[0] ?? null;
   const deckName = room.deck?.name ?? "Tappen";
   void role;
-  const playSkin = currentTurn ? await hostPlaySkin(room.hostId) : null;
+  const deckRendered = room.deck?.ownSkin ? renderStoredOwnSkin(room.deck.ownSkin) : null;
+  const hostSkin =
+    currentTurn && !deckRendered?.playSkin ? await hostPlaySkin(room.hostId) : null;
+  const playSkin = currentTurn
+    ? pickRoomPlaySkin(deckRendered?.playSkin ?? null, hostSkin)
+    : null;
 
   return {
     roomId: room.id,
@@ -126,8 +140,10 @@ export async function buildRoomState(roomId, role) {
 }
 
 /**
- * Returns the pool of cards a room draws from: a deck if deckId is set,
- * otherwise the built-in "Tappen" pool (same as the solo mode=tappen).
+ * Cards a room draws from. A custom deck includes the owner's own cards and
+ * adult cards in that deck. Hidden and removed cards stay out. With no deck,
+ * the built in Tappen pool is public, has no adult cards, and needs health
+ * of at least 700000.
  */
 export async function getRoomCardPool(roomId) {
   const room = await prisma.room.findUnique({
@@ -137,10 +153,15 @@ export async function getRoomCardPool(roomId) {
   if (!room) return [];
 
   if (room.deckId) {
+    const deck = await prisma.deck.findUnique({
+      where: { id: room.deckId },
+      select: { creatorId: true, deletedAt: true },
+    });
+    if (!deck || deck.deletedAt) return [];
     const cards = await prisma.card.findMany({
       where: {
         decks: { some: { id: room.deckId } },
-        ...playableCardWhere,
+        ...playableDeckCardWhere(deck.creatorId),
       },
       select: { cardId: true },
     });
@@ -150,8 +171,8 @@ export async function getRoomCardPool(roomId) {
   const cards = await prisma.card.findMany({
     where: {
       author: {
-        name: { equals: DECK_PLAYER, mode: "insensitive" },
-        email: { equals: DECK_EMAIL, mode: "insensitive" },
+        name: { equals: TAPPEN_AUTHOR_NAME, mode: "insensitive" },
+        email: { equals: TAPPEN_AUTHOR_EMAIL, mode: "insensitive" },
         emailVerified: { not: null },
       },
       ...playableCardWhere,

@@ -69,6 +69,12 @@ export function HomeScreen() {
       />
       <div className="flex items-center gap-5">
         <Link
+          to="/decks"
+          className="inline-flex min-h-11 items-center justify-center font-sans text-sm font-semibold text-tappen-blue-200"
+        >
+          Decks
+        </Link>
+        <Link
           to="/skins"
           className="inline-flex min-h-11 items-center justify-center font-sans text-sm font-semibold text-tappen-blue-200"
         >

@@ -175,6 +175,8 @@ describe("premium teasers", () => {
     const page = fs.readFileSync(path.join(repo, "play/src/app/page.tsx"), "utf8");
     const panel = fs.readFileSync(path.join(repo, "play/native/src/screens/premium.tsx"), "utf8");
     const account = fs.readFileSync(path.join(repo, "play/native/src/screens/account.tsx"), "utf8");
+    const decks = fs.readFileSync(path.join(repo, "play/native/src/screens/decks.tsx"), "utf8");
+    const editor = fs.readFileSync(path.join(repo, "play/native/src/screens/deck-editor.tsx"), "utf8");
     const teaser = fs.readFileSync(path.join(repo, "play/src/app/_components/premium-teaser.tsx"), "utf8");
     assert.match(builder, /iosPremiumPath/);
     assert.match(builder, /skinBuilderTeaserSpot/);
@@ -197,6 +199,8 @@ describe("premium teasers", () => {
     assert.match(account, /disabled=\{account\.busy\}/);
     assert.match(teaser, /acquireTeaserStorage\(\(\) => window\.sessionStorage/);
     assert.doesNotMatch(teaser, /(?:readDismissedTeasers|dismissPremiumTeaser)\(window/);
-    assert.doesNotMatch([panel, account, teaser].join("\n"), /hub\.tappen|shop\/subscribe|stripe/i);
+    assert.match(decks, /iosPremiumPath/);
+    assert.match(editor, /iosPremiumPath/);
+    assert.doesNotMatch([panel, account, teaser, decks, editor].join("\n"), /hub\.tappen|shop\/subscribe|stripe/i);
   });
 });
