@@ -7,7 +7,6 @@ import { CheckoutForm } from "@/app/home-edition/_components/checkout-form";
 import { SampleCard } from "@/app/home-edition/_components/sample-card";
 import { HOME_SAMPLES } from "@/lib/home/samples";
 import {
-  HOME_SHIP_BY_LABEL,
   HOME_UNIT_AMOUNT_CENTS,
   formatEur,
   formatShipping,
@@ -29,12 +28,9 @@ export function HomeEditionStory({
       <section className="flex min-h-dvh w-full items-center px-6 pb-20 pt-28">
         <div className="mx-auto grid w-full max-w-screen-xl items-center gap-16 lg:grid-cols-[1.15fr_0.85fr]">
           <div className="flex flex-col items-start gap-6 text-left">
-            <p className="flex w-fit max-w-full flex-col items-center gap-1.5 self-center">
+            <p className="flex w-fit max-w-full self-center">
               <span className="whitespace-nowrap rounded-full border border-tappen-sunset-400/50 px-3 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.12em] text-tappen-sunset-300 sm:px-4 sm:text-xs sm:tracking-[0.22em]">
-                Preorder · ships before Christmas
-              </span>
-              <span className="text-xs font-bold uppercase tracking-[0.22em] text-tappen-sunset-300">
-                2026
+                Printed set · ships from Germany
               </span>
             </p>
             <h1 className="font-bang text-6xl uppercase leading-none sm:text-7xl lg:text-8xl">
@@ -57,10 +53,10 @@ export function HomeEditionStory({
             </p>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <a
-                href="#preorder"
+                href="#order"
                 className="rounded-full bg-tappen-sunset-500 px-8 py-4 text-center text-lg font-bold text-tappen-blue-900 transition hover:bg-tappen-sunset-400"
               >
-                Preorder the box
+                Order the box
               </a>
               <a
                 href="#in-the-box"
@@ -152,7 +148,7 @@ export function HomeEditionStory({
                 The insert is a single-use code for one account. It permanently
                 unlocks Tappen Premium and the Premium card skin. The sample
                 code on this page is a separate invite. It opens play.tappen.app,
-                where you can host a free night while you wait for the box.
+                where you can host a free night.
               </Step>
               <Step n="2" title="One stage">
                 Prop up a phone, a laptop, or a TV. That device shows the
@@ -191,22 +187,21 @@ export function HomeEditionStory({
       </section>
 
       <section
-        id="preorder"
+        id="order"
         className="w-full scroll-mt-28 border-t-2 border-tappen-blue-900 px-6 py-24"
       >
         <div className="mx-auto grid max-w-screen-xl gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
           <div className="flex flex-col gap-6 text-left">
             <h2 className="font-bang text-5xl uppercase lg:text-7xl">
-              Preorder
+              Order
             </h2>
             <div className="rounded-3xl border-l-4 border-tappen-sunset-400 bg-tappen-blue-900/70 p-6">
               <p className="text-xl font-bold">
-                Preorder now. We ship before Christmas 2026.
+                Order now. We ship from Germany.
               </p>
               <p className="mt-2 text-lg leading-relaxed text-tappen-blue-200">
-                Pay once today. We hand orders to the carrier before Christmas
-                2026, by {HOME_SHIP_BY_LABEL}. Transit inside Germany and the EU
-                comes after that and depends on the destination.
+                Pay once today. We ship to Germany and the rest of the EU.
+                Transit time depends on the destination.
               </p>
             </div>
             <dl className="grid gap-4 text-lg">
@@ -220,7 +215,7 @@ export function HomeEditionStory({
               <InfoRow label="Payment">
                 One-time. Charged today on Stripe.
               </InfoRow>
-              <InfoRow label="Delivery">Ships by {HOME_SHIP_BY_LABEL}</InfoRow>
+              <InfoRow label="Delivery">Ships from Germany</InfoRow>
               <InfoRow label="Where">
                 Germany and European Union member states
               </InfoRow>
@@ -263,9 +258,9 @@ export function HomeEditionStory({
             Questions
           </h2>
           <div className="divide-y divide-tappen-blue-700 border-y border-tappen-blue-700">
-            <Faq q="Is this really a preorder?">
-              Yes. This is a Christmas 2026 preorder. You pay once now, and we
-              ship before Christmas 2026, by {HOME_SHIP_BY_LABEL}.
+            <Faq q="When do you ship?">
+              We ship from Germany to Germany and the other member states of
+              the European Union. Transit time depends on the destination.
             </Faq>
             <Faq q="What will I be charged?">
               {unitPrice} incl. VAT per box, plus {formatShipping(deCents)}{" "}

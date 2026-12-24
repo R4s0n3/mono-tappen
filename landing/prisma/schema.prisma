@@ -363,7 +363,7 @@ enum PlayerRole {
   CONTROLLER
 }
 
-/// Physical preorder of the boxed Tappen Home card set.
+/// Physical order of the boxed Tappen Home card set.
 /// Included in the PostgreSQL baseline play/prisma/migrations/0_init_postgres.
 enum HomeOrderStatus {
   PENDING

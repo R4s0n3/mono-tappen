@@ -7,7 +7,6 @@ import { useFormState, useFormStatus } from "react-dom";
 import { createHomeCheckout } from "@/server/home/checkout";
 import {
   HOME_MAX_QUANTITY,
-  HOME_SHIP_BY_LABEL,
   HOME_UNIT_AMOUNT_CENTS,
   formatEur,
   formatShipping,
@@ -120,8 +119,8 @@ export function CheckoutForm({ deCents, euCents }: CheckoutFormProps) {
         Unit price {formatEur(HOME_UNIT_AMOUNT_CENTS)} incl. VAT. Germany
         shipping is {formatShipping(deCents)}. Shipping to the rest of the EU is{" "}
         {formatShipping(euCents)}. The total above is what Stripe charges.
-        Payment is due now. We ship before Christmas 2026, by{" "}
-        {HOME_SHIP_BY_LABEL}.
+        Payment is due now. We ship from Germany to Germany and the rest of
+        the EU.
       </p>
 
       <label className="flex items-start gap-3 text-sm leading-relaxed">
@@ -153,7 +152,7 @@ export function CheckoutForm({ deCents, euCents }: CheckoutFormProps) {
           >
             privacy policy
           </Link>
-          , and I want to place this paid preorder.
+          , and I want to place this paid order.
         </span>
       </label>
 

@@ -4,13 +4,13 @@ import type { ReactNode } from "react";
 
 import { StorefrontShell } from "@/app/_components/storefront-shell";
 import { countryName } from "@/lib/home/countries";
-import { HOME_SHIP_BY_LABEL, formatEur } from "@/lib/home/product";
+import { formatEur } from "@/lib/home/product";
 import { markHomeOrderPaidFromSession } from "@/server/home/orders";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Tappen Home preorder",
+  title: "Tappen Home order",
   robots: { index: false, follow: false },
 };
 
@@ -30,7 +30,7 @@ export default async function HomeEditionSuccessPage({
       <StorefrontShell>
         <Status
           title="No checkout to confirm"
-          body="Open the link from Stripe after you pay, or return to the preorder page and start again."
+          body="Open the link from Stripe after you pay, or return to the order page and start again."
         />
       </StorefrontShell>
     );
@@ -53,7 +53,7 @@ export default async function HomeEditionSuccessPage({
         <StorefrontShell>
           <Status
             title="Payment isn’t complete"
-            body="Stripe hasn’t confirmed this preorder as paid. If money left your account, keep the Stripe receipt and write to info@tappen.app."
+            body="Stripe hasn’t confirmed this order as paid. If money left your account, keep the Stripe receipt and write to info@tappen.app."
           />
         </StorefrontShell>
       );
@@ -62,10 +62,10 @@ export default async function HomeEditionSuccessPage({
     const place = result.country ? countryName(result.country) : null;
     const statusCopy =
       result.status === "REFUNDED"
-        ? "This preorder was refunded. We will not ship it."
+        ? "This order was refunded. We will not ship it."
         : result.status === "SHIPPED"
-          ? "This preorder is marked as shipped."
-          : `You’re on the list. We expect to ship before Christmas 2026, by ${HOME_SHIP_BY_LABEL}.`;
+          ? "This order is marked as shipped."
+          : "Your order is confirmed. We ship from Germany to Germany and the rest of the EU.";
 
     return (
       <StorefrontShell>
@@ -74,7 +74,7 @@ export default async function HomeEditionSuccessPage({
             Tappen Home
           </p>
           <h1 className="font-bang text-5xl uppercase sm:text-6xl">
-            {result.status === "REFUNDED" ? "Refunded" : "Preorder received"}
+            {result.status === "REFUNDED" ? "Refunded" : "Order received"}
           </h1>
           <p className="text-xl leading-relaxed text-tappen-blue-100">
             {statusCopy}

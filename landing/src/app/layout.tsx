@@ -27,7 +27,7 @@ const lilitaOne = Lilita_One({
 export const metadata: Metadata = {
   title: "Tappen App",
   description:
-    "Good questions. Better nights. Tappen is a fun social conversation card game. Preorder Tappen Home, the printed English set of 100 cards.",
+    "Good questions. Better nights. Tappen is a fun social conversation card game. Order Tappen Home, the printed English set of 100 cards.",
   icons: [{ rel: "icon", url: "/favicon.ico" }],
 };
 
