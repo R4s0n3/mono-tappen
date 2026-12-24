@@ -10,7 +10,6 @@ import {
   HOME_MAX_QUANTITY,
   HOME_PRODUCT_META,
   HOME_PRODUCT_NAME,
-  HOME_SHIP_BY_LABEL,
   HOME_UNIT_AMOUNT_CENTS,
   homeOrderTotal,
   type CheckoutFormState,
@@ -110,7 +109,7 @@ export async function createHomeCheckout(
             tax_behavior: "inclusive",
             product_data: {
               name: HOME_PRODUCT_NAME,
-              description: `Boxed set of 100 original English Tappen cards. Includes a single-use code that permanently unlocks Tappen Premium and the Premium card skin for one account. Preorder, ships by ${HOME_SHIP_BY_LABEL}.`,
+              description: `Boxed set of 100 original English Tappen cards. Includes a single-use code that permanently unlocks Tappen Premium and the Premium card skin for one account. Ships from Germany to Germany and the EU.`,
               metadata: { product: HOME_PRODUCT_META },
             },
           },
@@ -119,7 +118,7 @@ export async function createHomeCheckout(
       invoice_creation: { enabled: true },
       custom_text: {
         submit: {
-          message: `Tappen Home is a preorder of a physical card set. Payment is due now. The total includes VAT and shipping. We ship before Christmas 2026 (by ${HOME_SHIP_BY_LABEL}). You may withdraw within 14 days of receiving the box.`,
+          message: `Tappen Home is a physical card set. Payment is due now. The total includes VAT and shipping. We ship from Germany to Germany and the rest of the EU. You may withdraw within 14 days of receiving the box.`,
         },
         shipping_address: {
           message:
@@ -137,7 +136,7 @@ export async function createHomeCheckout(
         shippingAmount: String(shippingCents),
       },
       payment_intent_data: {
-        description: `${HOME_PRODUCT_NAME} preorder × ${quantity}`,
+        description: `${HOME_PRODUCT_NAME} × ${quantity}`,
         metadata: {
           product: HOME_PRODUCT_META,
         },

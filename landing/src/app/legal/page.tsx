@@ -154,11 +154,11 @@ export default async function Legal() {
 
             <Headline level={2}>3. Physical goods</Headline>
             <Paragraph>
-              Tappen Home is a preorder of a boxed, printed card set. The price
-              on the product page includes VAT. Shipping to Germany and to other
-              EU member states is shown before you pay and is included in the
-              total you confirm on Stripe. We expect to ship before Christmas
-              2026, by 24 December 2026.
+              Tappen Home is a boxed, printed card set. The price on the product
+              page includes VAT. Shipping to Germany and to other EU member
+              states is shown before you pay and is included in the total you
+              confirm on Stripe. We ship from Germany. Transit time depends on
+              the destination.
             </Paragraph>
             <Paragraph>
               Each box includes a single-use code that permanently unlocks
@@ -190,7 +190,7 @@ export default async function Legal() {
             </Paragraph>
             <Headline level={2}>1. Tappen Home orders</Headline>
             <Paragraph>
-              When you preorder Tappen Home we store the email, name, shipping
+              When you order Tappen Home we store the email, name, shipping
               address, quantity, amount, and order status needed to take payment
               and ship the box. Stripe processes the card payment. We do not use
               the product page to sign you up for a newsletter. When a code from

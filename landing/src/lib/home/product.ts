@@ -3,7 +3,6 @@ export const HOME_PRODUCT_META = "tappen-home";
 export const HOME_UNIT_AMOUNT_CENTS = 1999;
 export const HOME_MAX_QUANTITY = 10;
 export const HOME_CURRENCY = "eur";
-export const HOME_SHIP_BY_LABEL = "24 December 2026";
 
 export const HOME_REGIONS = ["DE", "EU"] as const;
 export type HomeRegion = (typeof HOME_REGIONS)[number];

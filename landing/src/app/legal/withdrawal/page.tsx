@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { StorefrontShell } from "@/app/_components/storefront-shell";
-import { HOME_SHIP_BY_LABEL } from "@/lib/home/product";
 
 export const metadata: Metadata = {
   title: "Withdrawal notice: Tappen",
@@ -21,7 +20,7 @@ export default function WithdrawalPage() {
           Withdrawal notice
         </h1>
         <p className="text-tappen-blue-200">
-          Widerrufsbelehrung for the Tappen Home preorder. This notice is in
+          Widerrufsbelehrung for the Tappen Home order. This notice is in
           English. The seller’s name and postal address are on the{" "}
           <Link className="underline underline-offset-4" href="/legal#imprint">
             imprint
@@ -39,10 +38,10 @@ export default function WithdrawalPage() {
         <section className="flex flex-col gap-3 rounded-3xl bg-tappen-blue-900/70 p-6">
           <h2 className="text-2xl font-bold">In short</h2>
           <p>
-            Tappen Home is a preorder of a physical box. We expect to ship by{" "}
-            {HOME_SHIP_BY_LABEL}. You can change your mind within 14 days after
-            the box arrives, without giving a reason. If you tell us before we
-            ship, we refund the payment and do not send the box.
+            Tappen Home is a physical box sold for delivery in Germany and the
+            EU. We ship from Germany. You can change your mind within 14 days
+            after the box arrives, without giving a reason. If you tell us
+            before we ship, we refund the payment and do not send the box.
           </p>
           <p>
             You can use the model form below or write your own message. Send it

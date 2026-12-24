@@ -56,15 +56,15 @@ export default async function HomeEditionCancelPage({
           No payment taken
         </h1>
         <p className="text-xl leading-relaxed text-tappen-blue-100">
-          You left checkout before paying. An unpaid preorder is not shipped. If
+          You left checkout before paying. An unpaid order is not shipped. If
           a payment did go through, Stripe will send you to the confirmation
           page instead.
         </p>
         <Link
-          href="/home-edition#preorder"
+          href="/home-edition#order"
           className="rounded-full bg-tappen-sunset-500 px-6 py-3 font-bold text-tappen-blue-900"
         >
-          Return to preorder
+          Return to order
         </Link>
       </article>
     </StorefrontShell>

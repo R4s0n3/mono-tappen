@@ -8,7 +8,7 @@ export function AnnouncementBar() {
     >
       <span>New: Tappen Home, the printed set.</span>
       <span className="underline decoration-tappen-blue-900/50 underline-offset-2">
-        Preorder now
+        Order now
       </span>
     </Link>
   );

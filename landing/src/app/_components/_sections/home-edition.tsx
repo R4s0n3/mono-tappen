@@ -47,8 +47,7 @@ export function HomeEdition({
             </span>
           </p>
           <p className="text-balance text-lg font-bold text-tappen-sunset-200">
-            Preorder. Arrives before{" "}
-            <span className="whitespace-nowrap">Christmas 2026</span>
+            Order now. Ships from Germany
           </p>
           <p className="max-w-xl text-base leading-relaxed text-tappen-blue-100 sm:text-lg">
             Each box includes a single-use QR code that permanently unlocks
@@ -62,7 +61,7 @@ export function HomeEdition({
             href="/home-edition"
             className="mt-1 inline-flex rounded-full bg-tappen-sunset-500 px-8 py-4 text-lg font-bold text-tappen-blue-900 transition hover:bg-tappen-sunset-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tappen-blue-50"
           >
-            Preorder the box
+            Order the box
           </Link>
         </div>
         <CardStack front={front} left={left} right={right} />
